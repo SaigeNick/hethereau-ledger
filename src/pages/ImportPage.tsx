@@ -1,22 +1,25 @@
 import { useRef, useState, type DragEvent } from 'react'
 import { useI18n } from '../lib/i18n'
-import { ImportError, parseExport } from '../lib/importer'
+import { ImportError, parseExport, type ParsedExport } from '../lib/importer'
 import { newId, useStore } from '../lib/store'
 import { POOL_IDS, type PoolId, type PullRecord } from '../lib/types'
 import { SyncImport } from '../components/SyncImport'
 import { completedSiteIds, parseAchievementExport } from '../lib/achievementsImport'
 
 import { ImportResults, type ResultLine as Line } from '../components/ImportResults'
+import { useImportGuard } from '../components/ImportGuard'
 
 export function ImportPage() {
   const { t } = useI18n()
-  const { importParsed, active, setAchievements } = useStore()
+  const { active, setAchievements } = useStore()
+  const { importBatch, dialog } = useImportGuard()
   const [lines, setLines] = useState<Line[]>([])
   const [over, setOver] = useState(false)
   const input = useRef<HTMLInputElement>(null)
 
   async function handle(files: FileList | File[]) {
     const out: Line[] = []
+    const batch: ParsedExport[] = []
     for (const file of Array.from(files)) {
       try {
         const text = await file.text()
@@ -29,15 +32,24 @@ export function ImportPage() {
           out.push({ ok: true, added: fresh, text: t('sync.achDone', { added: fresh, total: new Set([...before, ...ids]).size }) })
           continue
         }
-        const parsed = parseExport(text)
-        const res = importParsed(parsed)
-        out.push({ ok: true, added: res.added, text: t('import.result', { pool: t(`pool.${res.pool}` as never), added: res.added, dup: res.duplicates }) })
-        if (res.createdProfile) out.push({ ok: true, text: t('import.newProfile') })
+        batch.push(parseExport(text))
       } catch (e) {
         const code = e instanceof ImportError ? e.code : 'wrong_format'
         out.push({ ok: false, text: t(`import.err.${code}` as never, { file: file.name }) })
       }
     }
+    // Pull files are checked together, so one question covers a whole drop.
+    let created = false
+    for (const { parsed, res } of await importBatch(batch)) {
+      const pool = t(`pool.${parsed.pool}` as never)
+      if (!res) {
+        out.push({ ok: false, text: t('guard.skipped', { pool }) })
+        continue
+      }
+      out.push({ ok: true, added: res.added, text: t('import.result', { pool, added: res.added, dup: res.duplicates }) })
+      created ||= res.createdProfile
+    }
+    if (created) out.push({ ok: true, text: t('import.newProfile') })
     setLines(out)
   }
 
@@ -82,6 +94,7 @@ export function ImportPage() {
       <p className="note muted">{t('import.reimport')}</p>
 
       <ImportResults lines={lines} />
+      {dialog}
 
       <ManualForm />
     </div>

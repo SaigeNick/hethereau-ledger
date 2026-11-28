@@ -7,13 +7,15 @@ import { achievementsFromFrames, completedSiteIds } from '../lib/achievementsImp
 import { POOL_IDS } from '../lib/types'
 
 import { ImportResults, type ResultLine as Line } from './ImportResults'
+import { useImportGuard } from './ImportGuard'
 
 /** One command, scroll the history in the game, paste here. */
 export function SyncImport() {
   const { t, fmtDate, lang } = useI18n()
   const fmtDateTime = (time: string) =>
     new Date(time.replace(' ', 'T') + 'Z').toLocaleString(lang === 'uk' ? 'uk-UA' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })
-  const { importParsed, active, setAchievements } = useStore()
+  const { active, setAchievements } = useStore()
+  const { importBatch, dialog } = useImportGuard()
   const [text, setText] = useState('')
   const [lines, setLines] = useState<Line[]>([])
   const [busy, setBusy] = useState(false)
@@ -43,22 +45,32 @@ export function SyncImport() {
       const frames = await unpackSync(value)
       const recordsByPool = decodePackets(frames)
       const out: Line[] = []
-      for (const pool of POOL_IDS) {
-        const records = recordsByPool[pool]
-        if (!records?.length) continue
+      const batch = POOL_IDS.flatMap((pool) => (recordsByPool[pool]?.length ? [{ pool, records: recordsByPool[pool], warnings: [] }] : []))
+      // One command run is one game account: if it doesn't fit this profile, it all moves together.
+      const done = await importBatch(batch, true)
+      const created = done.some((d) => d.res?.createdProfile)
+      for (const { parsed, res } of done) {
+        const { pool, records } = parsed
+        const poolName = t(`pool.${pool}` as never)
+        if (!res) {
+          out.push({ ok: false, text: t('guard.skipped', { pool: poolName }) })
+          continue
+        }
+        out.push({ ok: true, added: res.added, text: t('import.result', { pool: poolName, added: res.added, dup: res.duplicates }) })
         // If this sync starts after the newest pull already on the site, some
         // history pages in between were not opened.
-        const before = active.records[pool]
+        const before = created ? [] : active.records[pool]
         const prevNewest = before.reduce((m, r) => (r.time > m ? r.time : m), '')
         const oldestNew = records.reduce((m, r) => (r.time < m ? r.time : m), records[0].time)
-        const res = importParsed({ pool, records, warnings: [] })
-        out.push({ ok: true, added: res.added, text: t('import.result', { pool: t(`pool.${pool}` as never), added: res.added, dup: res.duplicates }) })
         if (before.length && prevNewest && oldestNew > prevNewest) {
-          out.push({ ok: false, text: t('sync.gap', { pool: t(`pool.${pool}` as never), date: fmtDate(prevNewest.replace(' ', 'T')) }) })
+          out.push({ ok: false, text: t('sync.gap', { pool: poolName, date: fmtDate(prevNewest.replace(' ', 'T')) }) })
         }
       }
+      if (created) out.push({ ok: true, text: t('import.newProfile') })
+      // A run that was cancelled should not mark achievements on this profile either.
+      const skipped = done.length > 0 && done.every((d) => !d.res)
       // Achievements, when the command saw the login.
-      const found = achievementsFromFrames(frames)
+      const found = skipped ? [] : achievementsFromFrames(frames)
       if (found.length) {
         const before = new Set(active.achievements ?? [])
         const ids = await completedSiteIds(found)
@@ -176,6 +188,7 @@ export function SyncImport() {
         </button>
       </div>
       <ImportResults lines={lines} />
+      {dialog}
       <p className="note muted">{t('sync.safety')}</p>
     </section>
   )

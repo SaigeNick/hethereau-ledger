@@ -96,6 +96,11 @@ function slotOf(r: PullRecord) {
   return r.manual ? `m:${r.uid}` : `${r.pool}|${r.time}|${r.ord}`
 }
 
+/** Slot of a row after the time fix, so rows from either source can be compared. */
+export function slotKey(r: PullRecord) {
+  return slotOf(fixTime(r))
+}
+
 /** Keeps the newer copy, but holds on to what only the other one knows. */
 function combine(old: PullRecord, next: PullRecord): PullRecord {
   return {

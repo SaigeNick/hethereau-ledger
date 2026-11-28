@@ -46,7 +46,11 @@ interface StoreApi {
   state: StoreState
   active: Profile
   saveFailed: boolean
-  importParsed: (parsed: ParsedExport) => ImportOutcome
+  /**
+   * Adds parsed history. By default it goes to the profile that owns its UID, or
+   * the open one; `into` sends it to a fresh profile ('new') or a given profile ID.
+   */
+  importParsed: (parsed: ParsedExport, opts?: { into?: 'new' | string }) => ImportOutcome
   addManual: (pool: PoolId, rows: PullRecord[]) => void
   removeRecord: (pool: PoolId, uid: string) => void
   clearPool: (pool: PoolId) => void
@@ -106,12 +110,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       state,
       active: activeOf(state),
       saveFailed,
-      importParsed(parsed) {
+      importParsed(parsed, opts) {
         const s = cur()
         let profiles = s.profiles
         let target = activeOf(s)
         let created = false
-        if (parsed.gameUid) {
+        const chosen = opts?.into && opts.into !== 'new' ? profiles.find((p) => p.id === opts.into) : undefined
+        if (opts?.into === 'new') {
+          target = { ...newProfile(''), gameUid: parsed.gameUid }
+          profiles = [...profiles, target]
+          created = true
+        } else if (chosen) {
+          target = chosen
+        } else if (parsed.gameUid) {
           const owner = profiles.find((p) => p.gameUid === parsed.gameUid)
           if (owner) target = owner
           else if (target.gameUid) {
