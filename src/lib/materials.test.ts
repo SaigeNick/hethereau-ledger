@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ARC_EXP, EXP, GOLD, allocate, arcInfo, arcsFor, effectiveTarget, goalCost, newGoal, stageFor, totalCost } from './materials'
+import { ARC_EXP, EXP, GOLD, allocate, arcGoalCost, arcInfo, arcsFor, newArcGoal, effectiveTarget, goalCost, newGoal, stageFor, totalCost } from './materials'
 
 const IROI = '1075'
 
@@ -56,8 +56,7 @@ describe('sharing the inventory between goals', () => {
 
 describe('arcs', () => {
   it('counts an S-Class Arc ascension like the game (420,000 coins, 14/18/18)', () => {
-    const g = { ...newGoal('1090'), target: 1, abilities: [], arc: { id: 'fork_elyms', level: 1, stage: 0, target: 80 } }
-    const cost = goalCost(g)
+    const cost = arcGoalCost(newArcGoal('fork_elyms'))
     expect(cost.get('WeaponBreakMaterial_02_lv1')).toBe(14)
     expect(cost.get('WeaponBreakMaterial_02_lv3')).toBe(18)
     expect(cost.get(GOLD)).toBe(420_000)
@@ -66,6 +65,7 @@ describe('arcs', () => {
 
   it('offers the arcs a character can equip', () => {
     expect(arcsFor('1090')).toContain('fork_elyms')
+    expect(totalCost([], [newArcGoal('fork_elyms')]).get(GOLD)).toBe(420_000)
     expect(arcsFor('1090').every((id) => arcInfo(id).group === arcInfo('fork_elyms').group)).toBe(true)
   })
 })

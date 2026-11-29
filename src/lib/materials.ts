@@ -1,5 +1,5 @@
 import data from '../data/materials.json'
-import type { MaterialGoal } from './types'
+import type { ArcGoal, MaterialGoal } from './types'
 
 /**
  * Character upgrade costs, straight from the game's tables (see
@@ -74,6 +74,11 @@ export function arcsFor(char: string) {
   const group = D.chars[char]?.group
   return ARCS.filter((id) => D.arcs[id].group === group)
 }
+/** Characters that can equip this Arc. */
+export function charsForArc(id: string) {
+  const group = D.arcs[id]?.group
+  return Object.keys(D.chars).filter((c) => D.chars[c].group === group)
+}
 export function arcCaps(id: string) {
   return D.arcs[id]?.asc.map((s) => s.cap) ?? [20, 30, 40, 50, 60, 70, 80]
 }
@@ -137,24 +142,38 @@ export function goalCost(g: Goal): Map<string, number> {
   g.abilities.forEach(([from, to], i) => {
     for (let lv = from; lv < to; lv++) add(out, c.abilities[i]?.levels[lv - 1]?.cost ?? [])
   })
-  const arc = g.arc && D.arcs[g.arc.id]
-  if (g.arc && arc) {
-    const caps = arc.asc.map((s) => s.cap)
-    const stage = Math.max(g.arc.stage, arcStageFor(g.arc.id, Math.max(g.arc.target, g.arc.level)))
-    const curve = D.arcExp[arc.curve] ?? []
-    let aexp = 0
-    // Ascending to a stage means first reaching the previous cap.
-    const to = Math.max(g.arc.target, stage > 0 ? caps[stage - 1] : 1)
-    for (let lv = Math.max(1, g.arc.level); lv < to; lv++) aexp += curve[lv] ?? 0
-    if (aexp) out.set(ARC_EXP, (out.get(ARC_EXP) ?? 0) + aexp)
-    for (let s = g.arc.stage + 1; s <= stage; s++) add(out, arc.asc[s]?.cost ?? [])
-  }
   return out
 }
 
-export function totalCost(goals: Goal[]): Map<string, number> {
+export function newArcGoal(arc: string): ArcGoal {
+  return { arc, level: 1, stage: 0, target: MAX_LEVEL }
+}
+
+/** Everything levelling and ascending one Arc costs. Arc EXP is its own entry. */
+export function arcGoalCost(g: ArcGoal): Map<string, number> {
   const out = new Map<string, number>()
-  for (const g of goals) for (const [id, n] of goalCost(g)) out.set(id, (out.get(id) ?? 0) + n)
+  const arc = D.arcs[g.arc]
+  if (!arc) return out
+  const caps = arc.asc.map((s) => s.cap)
+  const stage = Math.max(g.stage, arcStageFor(g.arc, Math.max(g.target, g.level)))
+  const curve = D.arcExp[arc.curve] ?? []
+  // Ascending to a stage means first reaching the previous cap.
+  const to = Math.max(g.target, stage > 0 ? caps[stage - 1] : 1)
+  let exp = 0
+  for (let lv = Math.max(1, g.level); lv < to; lv++) exp += curve[lv] ?? 0
+  if (exp) out.set(ARC_EXP, exp)
+  for (let s = g.stage + 1; s <= stage; s++) add(out, arc.asc[s]?.cost ?? [])
+  return out
+}
+
+/** One planner entry: a character or an Arc. */
+export type AnyGoal = { kind: 'char'; goal: Goal } | { kind: 'arc'; goal: ArcGoal }
+export const costOf = (g: AnyGoal) => (g.kind === 'char' ? goalCost(g.goal) : arcGoalCost(g.goal))
+
+export function totalCost(goals: Goal[], arcGoals: ArcGoal[] = []): Map<string, number> {
+  const out = new Map<string, number>()
+  const all = [...goals.map(goalCost), ...arcGoals.map(arcGoalCost)]
+  for (const cost of all) for (const [id, n] of cost) out.set(id, (out.get(id) ?? 0) + n)
   return out
 }
 
@@ -209,12 +228,13 @@ export function abilityKind(char: string, i: number): 'basic' | 'skill' | 'ultim
  * Splits the inventory between goals in order: the first character gets
  * first claim on every item. Returns, per goal, item → [need, left].
  */
-export function allocate(goals: Goal[], have: Record<string, number>): Map<string, [number, number]>[] {
+export function allocate(goals: AnyGoal[] | Goal[], have: Record<string, number>): Map<string, [number, number]>[] {
   const pool = new Map<string, number>()
   const avail = (id: string) => pool.get(id) ?? (isExp(id) ? expFromBooks(id, have) : (have[id] ?? 0))
   return goals.map((g) => {
     const out = new Map<string, [number, number]>()
-    for (const [id, need] of goalCost(g)) {
+    const cost = 'kind' in g ? costOf(g) : goalCost(g)
+    for (const [id, need] of cost) {
       const a = avail(id)
       const used = Math.min(a, need)
       pool.set(id, a - used)

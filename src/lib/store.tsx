@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { accountMatch, mergeRecords, normalizePools, type ParsedExport } from './importer'
-import { emptyRecords, POOL_IDS, type MaterialGoal, type PoolId, type Profile, type PullRecord, type SharedSnapshot, type StoreState } from './types'
+import { emptyRecords, POOL_IDS, type ArcGoal, type MaterialGoal, type PoolId, type Profile, type PullRecord, type SharedSnapshot, type StoreState } from './types'
 
 const KEY = 'hethereau-ledger.v1'
 let askedPersist = false
@@ -66,6 +66,9 @@ interface StoreApi {
   /** Adds or replaces the planner goal for a character. */
   setMaterialGoal: (goal: MaterialGoal) => void
   removeMaterialGoal: (char: string) => void
+  /** Adds or replaces the planner goal for an Arc. */
+  setArcGoal: (goal: ArcGoal) => void
+  removeArcGoal: (arc: string) => void
   /** How many of an item the player has; 0 clears it. */
   setMaterialHave: (item: string, count: number) => void
 }
@@ -187,6 +190,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
       removeMaterialGoal(char) {
         patch(activeOf(cur()).id, (p) => ({ ...p, materials: { ...p.materials, goals: (p.materials?.goals ?? []).filter((g) => g.char !== char) } }))
+      },
+      setArcGoal(goal) {
+        patch(activeOf(cur()).id, (p) => {
+          const arcGoals = [...(p.materials?.arcGoals ?? [])]
+          const i = arcGoals.findIndex((g) => g.arc === goal.arc)
+          if (i < 0) arcGoals.push(goal)
+          else arcGoals[i] = goal
+          return { ...p, materials: { ...p.materials, arcGoals } }
+        })
+      },
+      removeArcGoal(arc) {
+        patch(activeOf(cur()).id, (p) => ({ ...p, materials: { ...p.materials, arcGoals: (p.materials?.arcGoals ?? []).filter((g) => g.arc !== arc) } }))
       },
       setMaterialHave(item, count) {
         patch(activeOf(cur()).id, (p) => {

@@ -3916,3 +3916,10 @@ h2.spaced {
   padding: 14px;
   font-size: 0.95rem;
 }
+.goal-section-title {
+  margin: 24px 0 10px;
+  font-size: 1.15rem;
+}
+.goal-add--arc {
+  min-height: 100px;
+}

@@ -55,7 +55,7 @@ export interface Profile {
   /** Hand corrections to the collection: extra character copies, skins marked owned (true) or not (false). */
   collection?: { chars?: Record<string, number>; skins?: Record<string, boolean> }
   /** Materials planner: upgrade goals per character and what's in the inventory. */
-  materials?: { goals?: MaterialGoal[]; have?: Record<string, number> }
+  materials?: { goals?: MaterialGoal[]; arcGoals?: ArcGoal[]; have?: Record<string, number> }
 }
 
 /** See lib/materials.ts. */
@@ -65,8 +65,14 @@ export interface MaterialGoal {
   stage: number
   target: number
   abilities: [number, number][]
-  /** The Arc to level alongside: current level and stage, target level. */
-  arc?: { id: string; level: number; stage: number; target: number }
+}
+
+/** An Arc to level in the materials planner: current level and ascension stage, target level. */
+export interface ArcGoal {
+  arc: string
+  level: number
+  stage: number
+  target: number
 }
 
 export interface StoreState {

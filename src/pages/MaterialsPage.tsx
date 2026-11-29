@@ -9,10 +9,10 @@ import {
   arcCaps,
   arcIconUrl,
   arcInfo,
-  arcsFor,
   arcStageFor,
   ARCS,
   caps,
+  charsForArc,
   effectiveTarget,
   EXP,
   EXP_BOOKS,
@@ -24,22 +24,24 @@ import {
   itemInfo,
   MAX_ABILITY,
   MAX_LEVEL,
+  newArcGoal,
   newGoal,
   PLANNABLE,
   sortItems,
   stageFor,
   totalCost,
+  type AnyGoal,
   type Goal,
   type Group,
 } from '../lib/materials'
 import { characterCopies } from '../lib/profileInfo'
 import { useStore } from '../lib/store'
-import type { Rank } from '../lib/types'
+import type { ArcGoal, Rank } from '../lib/types'
 
 const TEXT = {
   uk: {
     title: 'Матеріали',
-    lead: 'Додайте персонажів, яких хочете прокачати, і виберіть цілі. Сайт порахує, скільки матеріалів треба, і відніме те, що вже є в інвентарі. Кількості беруться прямо з ігрових таблиць.',
+    lead: 'Додайте персонажів і арки, які хочете прокачати, і виберіть цілі. Сайт порахує, скільки матеріалів треба, і відніме те, що вже є в інвентарі. Кількості беруться прямо з ігрових таблиць.',
     add: 'Додати персонажа',
     pick: 'Кого прокачуємо?',
     owned: 'Є в колекції',
@@ -59,7 +61,7 @@ const TEXT = {
     lv: (a: number, b: number) => (a === b ? `Рів. ${a}` : `Рів. ${a} → ${b}`),
     ab: (a: string, b: string) => (a === b ? `Навички ${a}` : `Навички ${a} → ${b}`),
     raised: (lv: number) => `Навички потребують піднесення: рахую рівень до ${lv}`,
-    empty: 'Поки нікого не додано. Почніть із персонажа, якого зараз прокачуєте.',
+    empty: 'Поки нічого не додано. Почніть із персонажа чи арку, які зараз прокачуєте.',
     need: 'Потрібно',
     have: 'Є',
     left: 'Лишилося',
@@ -84,21 +86,19 @@ const TEXT = {
     expAmount: (n: string) => `${n} досвіду`,
     guideHint: 'Вкажіть, скільки маєте: сайт сам перерахує їх у Elite Hunter Guide і Chaotic Dye.',
     booksTitle: 'Книги досвіду в інвентарі',
-    arc: 'Арк',
-    noArc: 'Без арку',
-    pickArc: 'Вибрати арк',
-    changeArc: 'Інший арк',
-    removeArc: 'Прибрати арк',
+    chars: 'Персонажі',
+    arcs: 'Арки',
+    addArc: 'Додати арк',
     arcPick: 'Який арк прокачуємо?',
-    fits: 'Підходять цьому персонажу',
-    otherArcs: 'Інші арки',
-    arcLine: (name: string, a: number, b: number) => (a === b ? `${name}, рів. ${a}` : `${name}, рів. ${a} → ${b}`),
+    arcBack: 'Інший арк',
+    ranks: { S: 'S-клас', A: 'A-клас', B: 'B-клас' } as Record<string, string>,
+    fitsFor: (names: string) => `Підходить: ${names}`,
     haveLabel: (name: string) => `Скільки є: ${name}`,
     note: 'Монети за рівні персонажа рахуються приблизно: 1 Beetle Coin за 4 одиниці досвіду. Монети за рівні арків поки не рахуються. Назви матеріалів англійські, як у грі.',
   },
   en: {
     title: 'Materials',
-    lead: 'Add the characters you want to build and set your goals. The site counts the materials you need and subtracts what’s already in your inventory. Numbers come straight from the game’s own tables.',
+    lead: 'Add the characters and Arcs you want to build and set your goals. The site counts the materials you need and subtracts what’s already in your inventory. Numbers come straight from the game’s own tables.',
     add: 'Add a character',
     pick: 'Who are we building?',
     owned: 'In your collection',
@@ -118,7 +118,7 @@ const TEXT = {
     lv: (a: number, b: number) => (a === b ? `Lv. ${a}` : `Lv. ${a} → ${b}`),
     ab: (a: string, b: string) => (a === b ? `Abilities ${a}` : `Abilities ${a} → ${b}`),
     raised: (lv: number) => `The abilities need a higher ascension: counting levels up to ${lv}`,
-    empty: 'Nobody here yet. Start with the character you’re building right now.',
+    empty: 'Nothing here yet. Start with the character or Arc you’re building right now.',
     need: 'Need',
     have: 'Have',
     left: 'Left',
@@ -143,15 +143,13 @@ const TEXT = {
     expAmount: (n: string) => `${n} EXP`,
     guideHint: 'Enter how many you have: the site converts them into Elite Hunter Guides and Chaotic Dyes.',
     booksTitle: 'EXP books in your inventory',
-    arc: 'Arc',
-    noArc: 'No Arc',
-    pickArc: 'Pick an Arc',
-    changeArc: 'Another Arc',
-    removeArc: 'Remove Arc',
+    chars: 'Characters',
+    arcs: 'Arcs',
+    addArc: 'Add an Arc',
     arcPick: 'Which Arc are we levelling?',
-    fits: 'Suits this character',
-    otherArcs: 'Other Arcs',
-    arcLine: (name: string, a: number, b: number) => (a === b ? `${name}, Lv. ${a}` : `${name}, Lv. ${a} → ${b}`),
+    arcBack: 'Pick another Arc',
+    ranks: { S: 'S-Class', A: 'A-Class', B: 'B-Class' } as Record<string, string>,
+    fitsFor: (names: string) => `Suits: ${names}`,
     haveLabel: (name: string) => `How many you have: ${name}`,
     note: 'Coins for character levels are approximate: 1 Beetle Coin per 4 EXP. Coins for Arc levels aren’t counted yet.',
   },
@@ -191,11 +189,133 @@ function MatIcon({ id, size = 48 }: { id: string; size?: number }) {
   )
 }
 
+function ArcIcon({ id, size = 48 }: { id: string; size?: number }) {
+  const src = arcIconUrl(id)
+  return (
+    <span className={'pick-arc-icon rank-' + (arcInfo(id)?.rank ?? 'b').toLowerCase()} style={{ width: size, height: size }} aria-hidden="true">
+      {src && <img src={src} alt="" width={size} height={size} loading="lazy" />}
+    </span>
+  )
+}
+
+function ArcPicker({ taken, onPick, onCancel, x }: { taken: Set<string>; onPick: (id: string) => void; onCancel: () => void; x: X }) {
+  return (
+    <div className="modal-body">
+      <h2 id="goal-title">{x.arcPick}</h2>
+      {(['S', 'A', 'B'] as const).map((rank) => {
+        const ids = ARCS.filter((id) => arcInfo(id).rank === rank)
+        if (!ids.length) return null
+        return (
+          <div key={rank}>
+            <p className="muted small">{x.ranks[rank]}</p>
+            <div className="pick-grid">
+              {ids.map((id) => {
+                const fits = charsForArc(id)
+                  .map((c) => lookup(c)?.name)
+                  .filter(Boolean)
+                return (
+                  <button key={id} type="button" className="pick pick--arc" disabled={taken.has(id)} title={fits.length ? x.fitsFor(fits.join(', ')) : undefined} onClick={() => onPick(id)}>
+                    <ArcIcon id={id} size={56} />
+                    <span>{arcInfo(id).name}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        )
+      })}
+      <div className="modal-actions">
+        <button type="button" className="btn btn--ghost" onClick={onCancel}>
+          {x.cancel}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function ArcEditor({ goal, onChange, onSave, onBack, onCancel, x }: { goal: ArcGoal; onChange: (g: ArcGoal) => void; onSave: () => void; onBack?: () => void; onCancel: () => void; x: X }) {
+  const a = arcInfo(goal.arc)
+  const atCap = arcCaps(goal.arc).slice(0, -1).includes(goal.level)
+  const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(n) || lo))
+  const fits = charsForArc(goal.arc)
+    .map((c) => lookup(c)?.name)
+    .filter(Boolean)
+  return (
+    <form
+      className="modal-body goal-editor"
+      onSubmit={(e) => {
+        e.preventDefault()
+        onSave()
+      }}
+    >
+      {onBack && (
+        <button type="button" className="link-back" onClick={onBack}>
+          ← {x.arcBack}
+        </button>
+      )}
+      <div className="modal-head">
+        <ArcIcon id={goal.arc} size={56} />
+        <div>
+          <h2 id="goal-title">{a?.name}</h2>
+          <p className="muted small">
+            {a && x.ranks[a.rank]}
+            {fits.length > 0 && ` · ${x.fitsFor(fits.join(', '))}`}
+          </p>
+        </div>
+      </div>
+      <fieldset>
+        <legend>{x.level}</legend>
+        <div className="goal-row">
+          <label>
+            <span className="muted small">{x.now}</span>
+            <input
+              type="number"
+              min={1}
+              max={MAX_LEVEL}
+              value={goal.level}
+              onChange={(e) => {
+                const level = clamp(Number(e.target.value), 1, MAX_LEVEL)
+                onChange({ ...goal, level, stage: arcStageFor(goal.arc, level), target: Math.max(goal.target, level) })
+              }}
+            />
+          </label>
+          <span aria-hidden="true">→</span>
+          <label>
+            <span className="muted small">{x.goal}</span>
+            <input type="number" min={goal.level} max={MAX_LEVEL} value={goal.target} onChange={(e) => onChange({ ...goal, target: clamp(Number(e.target.value), goal.level, MAX_LEVEL) })} />
+          </label>
+        </div>
+        {atCap && (
+          <label className="check">
+            <input type="checkbox" checked={goal.stage > arcStageFor(goal.arc, goal.level)} onChange={(e) => onChange({ ...goal, stage: arcStageFor(goal.arc, goal.level) + (e.target.checked ? 1 : 0) })} />
+            {x.ascended}
+          </label>
+        )}
+      </fieldset>
+      <div className="modal-actions">
+        <button type="button" className="btn btn--ghost" onClick={() => onChange({ ...goal, target: MAX_LEVEL })}>
+          {x.allMax}
+        </button>
+        <span className="spacer" />
+        <button type="button" className="btn btn--ghost" onClick={onBack ?? onCancel}>
+          {x.cancel}
+        </button>
+        <button type="submit" className="btn">
+          {x.save}
+        </button>
+      </div>
+    </form>
+  )
+}
+
 export function MaterialsPage() {
   const { lang, fmtNum } = useI18n()
   const x = TEXT[lang]
-  const { active, setMaterialGoal, removeMaterialGoal, setMaterialHave } = useStore()
+  const { active, setMaterialGoal, removeMaterialGoal, setArcGoal, removeArcGoal, setMaterialHave } = useStore()
   const goals = useMemo(() => active.materials?.goals ?? [], [active.materials?.goals])
+  const arcGoals = useMemo(() => active.materials?.arcGoals ?? [], [active.materials?.arcGoals])
+  const [arcDraft, setArcDraft] = useState<ArcGoal | null>(null)
+  const [mode, setMode] = useState<'char' | 'arc'>('char')
   const have = useMemo(() => active.materials?.have ?? {}, [active.materials?.have])
   const [draft, setDraft] = useState<Goal | null>(null)
   const [picking, setPicking] = useState(false)
@@ -214,20 +334,35 @@ export function MaterialsPage() {
   }
 
   const owned = useMemo(() => new Set(characterCopies(active).filter((c) => c.total > 0).map((c) => c.id)), [active])
-  const need = useMemo(() => totalCost(goals), [goals])
-  const perGoal = useMemo(() => allocate(goals, have), [goals, have])
+  const need = useMemo(() => totalCost(goals, arcGoals), [goals, arcGoals])
+  const everyGoal = useMemo<AnyGoal[]>(() => [...goals.map((goal) => ({ kind: 'char' as const, goal })), ...arcGoals.map((goal) => ({ kind: 'arc' as const, goal }))], [goals, arcGoals])
+  const perGoal = useMemo(() => allocate(everyGoal, have), [everyGoal, have])
   const nameOf = (id: string) => lookup(id)?.name ?? id
   const rankOf = (id: string): Rank => lookup(id)?.rank ?? 'S'
   const isNew = !!draft && !goals.some((g) => g.char === draft.char)
 
+  const isNewArc = !!arcDraft && !arcGoals.some((g) => g.arc === arcDraft.arc)
+
   function openPicker() {
+    setMode('char')
     setDraft(null)
     setPicking(true)
     dialog.current?.showModal()
   }
   function openEditor(goal: Goal) {
+    setMode('char')
     setDraft(goal)
     setPicking(false)
+    dialog.current?.showModal()
+  }
+  function openArcPicker() {
+    setMode('arc')
+    setArcDraft(null)
+    dialog.current?.showModal()
+  }
+  function openArcEditor(goal: ArcGoal) {
+    setMode('arc')
+    setArcDraft(goal)
     dialog.current?.showModal()
   }
   const close = () => dialog.current?.close()
@@ -312,6 +447,7 @@ export function MaterialsPage() {
       <h1>{x.title}</h1>
       <p className="lead">{x.lead}</p>
 
+      <h2 className="goal-section-title">{x.chars}</h2>
       <ul className="goal-list">
         {goals.map((g) => {
           const t = effectiveTarget(g)
@@ -324,7 +460,6 @@ export function MaterialsPage() {
                 <strong>{nameOf(g.char)}</strong>
                 <span>{x.lv(g.level, t.level)}</span>
                 <span>{x.ab(from, to)}</span>
-                {g.arc && arcInfo(g.arc.id) && <span>{x.arcLine(arcInfo(g.arc.id).name, g.arc.level, Math.max(g.arc.level, g.arc.target))}</span>}
                 {t.raised && <span className="muted small">{x.raised(t.level)}</span>}
               </div>
               <div className="goal-actions">
@@ -345,7 +480,38 @@ export function MaterialsPage() {
         </li>
       </ul>
 
-      {goals.length === 0 ? (
+      <h2 className="goal-section-title">{x.arcs}</h2>
+      <ul className="goal-list">
+        {arcGoals.map((g) => {
+          const a = arcInfo(g.arc)
+          if (!a) return null
+          return (
+            <li key={g.arc} className="goal-card">
+              <ArcIcon id={g.arc} size={56} />
+              <div className="goal-body">
+                <strong>{a.name}</strong>
+                <span className="muted small">{x.ranks[a.rank]}</span>
+                <span>{x.lv(g.level, Math.max(g.level, g.target))}</span>
+              </div>
+              <div className="goal-actions">
+                <button type="button" className="btn btn--ghost btn--sm" onClick={() => openArcEditor(g)}>
+                  {x.edit}
+                </button>
+                <button type="button" className="btn btn--ghost btn--sm" onClick={() => removeArcGoal(g.arc)}>
+                  {x.remove}
+                </button>
+              </div>
+            </li>
+          )
+        })}
+        <li>
+          <button type="button" className="goal-add goal-add--arc" onClick={openArcPicker}>
+            <span aria-hidden="true">+</span> {x.addArc}
+          </button>
+        </li>
+      </ul>
+
+      {goals.length === 0 && arcGoals.length === 0 ? (
         <p className="muted">{x.empty}</p>
       ) : (
         <section className="mat-section" aria-labelledby="mat-title">
@@ -409,16 +575,17 @@ export function MaterialsPage() {
           {prefs.view === 'tiles' && prefs.by === 'char' && (
             <>
               <p className="muted small">{x.shareNote}</p>
-              {goals.map((g, i) => {
+              {everyGoal.map((g, i) => {
                 const entries = perGoal[i]
                 const list = sortItems([...entries.keys()]).filter((id) => !onlyLeft || entries.get(id)![1] > 0)
                 const missing = [...entries.values()].filter(([, l]) => l > 0).length
                 const pct = entries.size ? Math.round(((entries.size - missing) / entries.size) * 100) : 100
+                const key = g.kind === 'char' ? g.goal.char : g.goal.arc
                 return (
-                  <div key={g.char} className="mat-group-block">
+                  <div key={g.kind + key} className="mat-group-block">
                     <div className="mat-char-head">
-                      <Portrait id={g.char} name={nameOf(g.char)} rank={rankOf(g.char)} size={40} />
-                      <h3>{nameOf(g.char)}</h3>
+                      {g.kind === 'char' ? <Portrait id={key} name={nameOf(key)} rank={rankOf(key)} size={40} /> : <ArcIcon id={key} size={40} />}
+                      <h3>{g.kind === 'char' ? nameOf(key) : arcInfo(key)?.name}</h3>
                       <span className={missing ? 'muted' : 'mat-char-ready'}>{missing ? x.ready(pct) : x.charDone}</span>
                     </div>
                     <ul className="mat-tiles">{list.map((id) => tile(id, entries.get(id)))}</ul>
@@ -434,8 +601,33 @@ export function MaterialsPage() {
         </section>
       )}
 
-      <dialog ref={dialog} className="modal modal--wide" aria-labelledby="goal-title" onClose={() => setDraft(null)} onClick={(e) => e.target === e.currentTarget && close()}>
-        {picking && !draft ? (
+      <dialog
+        ref={dialog}
+        className="modal modal--wide"
+        aria-labelledby="goal-title"
+        onClose={() => {
+          setDraft(null)
+          setArcDraft(null)
+        }}
+        onClick={(e) => e.target === e.currentTarget && close()}
+      >
+        {mode === 'arc' ? (
+          arcDraft ? (
+            <ArcEditor
+              goal={arcDraft}
+              onChange={setArcDraft}
+              onSave={() => {
+                setArcGoal(arcDraft)
+                close()
+              }}
+              onBack={isNewArc ? () => setArcDraft(null) : undefined}
+              onCancel={close}
+              x={x}
+            />
+          ) : (
+            <ArcPicker taken={new Set(arcGoals.map((g) => g.arc))} onPick={(id) => setArcDraft(newArcGoal(id))} onCancel={close} x={x} />
+          )
+        ) : picking && !draft ? (
           <div className="modal-body">
             <h2 id="goal-title">{x.pick}</h2>
             {[
@@ -605,63 +797,6 @@ function GoalEditor({
     onChange({ ...goal, abilities })
   }
   const levels = Array.from({ length: MAX_ABILITY }, (_, i) => i + 1)
-  const [pickingArc, setPickingArc] = useState(false)
-  const arc = goal.arc && arcInfo(goal.arc.id) ? goal.arc : undefined
-  const arcAtCap = !!arc && arcCaps(arc.id).slice(0, -1).includes(arc.level)
-  const setArc = (patch: Partial<NonNullable<Goal['arc']>>) => {
-    if (!arc) return
-    const next = { ...arc, ...patch }
-    next.level = clamp(next.level, 1, MAX_LEVEL)
-    next.target = clamp(next.target, next.level, MAX_LEVEL)
-    if (patch.level !== undefined) next.stage = arcStageFor(arc.id, next.level)
-    onChange({ ...goal, arc: next })
-  }
-
-  if (pickingArc) {
-    const fits = arcsFor(goal.char)
-    const rest = ARCS.filter((id) => !fits.includes(id))
-    return (
-      <div className="modal-body">
-        <button type="button" className="link-back" onClick={() => setPickingArc(false)}>
-          ← {name}
-        </button>
-        <h2 id="goal-title">{x.arcPick}</h2>
-        {[
-          { label: x.fits, ids: fits },
-          { label: x.otherArcs, ids: rest },
-        ].map(
-          (part) =>
-            part.ids.length > 0 && (
-              <div key={part.label}>
-                <p className="muted small">{part.label}</p>
-                <div className="pick-grid">
-                  {part.ids.map((id) => {
-                    const a = arcInfo(id)
-                    const src = arcIconUrl(id)
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        className={'pick pick--arc rank-' + a.rank.toLowerCase()}
-                        aria-pressed={goal.arc?.id === id}
-                        onClick={() => {
-                          onChange({ ...goal, arc: { id, level: 1, stage: 0, target: MAX_LEVEL } })
-                          setPickingArc(false)
-                        }}
-                      >
-                        <span className="pick-arc-icon">{src && <img src={src} alt="" width={56} height={56} loading="lazy" />}</span>
-                        <span>{a.name}</span>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            ),
-        )}
-      </div>
-    )
-  }
-
   return (
     <form
       className="modal-body goal-editor"
@@ -726,49 +861,10 @@ function GoalEditor({
         })}
       </fieldset>
 
-      <fieldset>
-        <legend>{x.arc}</legend>
-        {arc ? (
-          <>
-            <div className="goal-arc">
-              <span className={'pick-arc-icon rank-' + arcInfo(arc.id).rank.toLowerCase()}>{arcIconUrl(arc.id) && <img src={arcIconUrl(arc.id)!} alt="" width={44} height={44} />}</span>
-              <strong>{arcInfo(arc.id).name}</strong>
-              <button type="button" className="btn btn--ghost btn--sm" onClick={() => setPickingArc(true)}>
-                {x.changeArc}
-              </button>
-              <button type="button" className="btn btn--ghost btn--sm" onClick={() => onChange({ ...goal, arc: undefined })}>
-                {x.removeArc}
-              </button>
-            </div>
-            <div className="goal-row">
-              <label>
-                <span className="muted small">{x.now}</span>
-                <input type="number" min={1} max={MAX_LEVEL} value={arc.level} onChange={(e) => setArc({ level: Number(e.target.value) })} />
-              </label>
-              <span aria-hidden="true">→</span>
-              <label>
-                <span className="muted small">{x.goal}</span>
-                <input type="number" min={arc.level} max={MAX_LEVEL} value={arc.target} onChange={(e) => setArc({ target: Number(e.target.value) })} />
-              </label>
-            </div>
-            {arcAtCap && (
-              <label className="check">
-                <input type="checkbox" checked={arc.stage > arcStageFor(arc.id, arc.level)} onChange={(e) => setArc({ stage: arcStageFor(arc.id, arc.level) + (e.target.checked ? 1 : 0) })} />
-                {x.ascended}
-              </label>
-            )}
-          </>
-        ) : (
-          <button type="button" className="goal-add goal-add--sm" onClick={() => setPickingArc(true)}>
-            <span aria-hidden="true">+</span> {x.pickArc}
-          </button>
-        )}
-      </fieldset>
-
       {t.raised && <p className="muted small">{x.raised(t.level)}</p>}
 
       <div className="modal-actions">
-        <button type="button" className="btn btn--ghost" onClick={() => onChange({ ...goal, target: MAX_LEVEL, abilities: goal.abilities.map(([f]) => [f, MAX_ABILITY] as [number, number]), arc: goal.arc && { ...goal.arc, target: MAX_LEVEL } })}>
+        <button type="button" className="btn btn--ghost" onClick={() => onChange({ ...goal, target: MAX_LEVEL, abilities: goal.abilities.map(([f]) => [f, MAX_ABILITY] as [number, number]) })}>
           {x.allMax}
         </button>
         <span className="spacer" />
