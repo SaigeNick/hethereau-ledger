@@ -7,6 +7,16 @@ import type { ArcGoal, MaterialGoal } from './types'
  * combat abilities, and the level EXP curve.
  */
 type Cost = [item: string, count: number][]
+export interface ItemData {
+  name: string
+  quality: number
+  icon?: boolean
+  /** Where the game says it comes from; `shop` marks exchanges and shops. */
+  src?: { name: string; shop: boolean }[]
+  /** Open-world anomalies that drop it. */
+  mobs?: string[]
+  desc?: string
+}
 interface ArcData {
   name: string
   rank: 'S' | 'A' | 'B'
@@ -24,7 +34,7 @@ interface CharData {
   abilities: { key: string; levels: { stage: number; cost: Cost }[] }[]
 }
 interface Data {
-  items: Record<string, { name: string; quality: number; icon?: boolean }>
+  items: Record<string, ItemData>
   exp: number[]
   expItems: Record<string, number>
   chars: Record<string, CharData>
@@ -48,7 +58,7 @@ export function plannable(id: string) {
 }
 export const PLANNABLE = Object.keys(D.chars)
 
-export function itemInfo(id: string): { name: string; quality: number; icon?: boolean } {
+export function itemInfo(id: string): ItemData {
   if (id === EXP) return D.items.CharacterUpMaterial_lv3
   if (id === ARC_EXP) return D.items.WeaponUpMaterial_lv3
   return D.items[id] ?? { name: id, quality: 1 }
@@ -242,4 +252,11 @@ export function allocate(goals: AnyGoal[] | Goal[], have: Record<string, number>
     }
     return out
   })
+}
+
+/** The one source worth a line on a tile: the anomalies, else the first activity, else a shop. */
+export function mainSource(id: string): string | null {
+  const it = itemInfo(id)
+  if (it.mobs?.length) return it.mobs.length > 2 ? `${it.mobs.slice(0, 2).join(', ')} +${it.mobs.length - 2}` : it.mobs.join(', ')
+  return it.src?.find((s) => !s.shop)?.name ?? it.src?.[0]?.name ?? null
 }

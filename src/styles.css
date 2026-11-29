@@ -3923,3 +3923,80 @@ h2.spaced {
 .goal-add--arc {
   min-height: 100px;
 }
+
+/* Materials: where to get an item */
+.mat-tile-open {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 12px;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.mat-tile-open:hover .mat-tile-name,
+.mat-tile-open:focus-visible .mat-tile-name {
+  color: var(--pink);
+}
+.mat-tile {
+  grid-template-areas:
+    'head head'
+    'left left'
+    'need need'
+    'have have';
+}
+.mat-tile-open {
+  grid-area: head;
+}
+.mat-tile--guide {
+  grid-template-areas:
+    'icon name'
+    'need need'
+    'have have';
+}
+.mat-tile-src {
+  display: block;
+  margin-top: 3px;
+  font-size: 0.72rem;
+  color: var(--teal);
+  opacity: 0.85;
+}
+.mat-row-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.mat-row-open:hover,
+.mat-row-open:focus-visible {
+  color: var(--pink);
+}
+.mat-info-desc {
+  font-style: italic;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.mat-info h3 {
+  margin: 18px 0 6px;
+  font-size: 1rem;
+}
+.mat-info .muted.small {
+  margin: 10px 0 4px;
+}
+.mat-info-list {
+  margin: 0;
+  padding-left: 18px;
+  line-height: 1.6;
+}
+.mat-tile-open .mat-icon,
+.mat-tile-open .mat-tile-title {
+  grid-area: auto;
+}

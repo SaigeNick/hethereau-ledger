@@ -22,6 +22,7 @@ import {
   isExp,
   iconUrl,
   itemInfo,
+  mainSource,
   MAX_ABILITY,
   MAX_LEVEL,
   newArcGoal,
@@ -86,6 +87,13 @@ const TEXT = {
     expAmount: (n: string) => `${n} досвіду`,
     guideHint: 'Вкажіть, скільки маєте: сайт сам перерахує їх у Elite Hunter Guide і Chaotic Dye.',
     booksTitle: 'Книги досвіду в інвентарі',
+    whereTitle: 'Де отримати',
+    mobsTitle: 'Аномалії у відкритому світі',
+    doTitle: 'Активності',
+    shopTitle: 'Обміни й крамниці',
+    noSource: 'Гра не вказує, звідки цей предмет.',
+    details: (name: string) => `Де отримати: ${name}`,
+    close: 'Закрити',
     chars: 'Персонажі',
     arcs: 'Арки',
     addArc: 'Додати арк',
@@ -143,6 +151,13 @@ const TEXT = {
     expAmount: (n: string) => `${n} EXP`,
     guideHint: 'Enter how many you have: the site converts them into Elite Hunter Guides and Chaotic Dyes.',
     booksTitle: 'EXP books in your inventory',
+    whereTitle: 'Where to get it',
+    mobsTitle: 'Open-world anomalies',
+    doTitle: 'Activities',
+    shopTitle: 'Exchanges and shops',
+    noSource: 'The game doesn’t say where this comes from.',
+    details: (name: string) => `Where to get ${name}`,
+    close: 'Close',
     chars: 'Characters',
     arcs: 'Arcs',
     addArc: 'Add an Arc',
@@ -316,6 +331,12 @@ export function MaterialsPage() {
   const arcGoals = useMemo(() => active.materials?.arcGoals ?? [], [active.materials?.arcGoals])
   const [arcDraft, setArcDraft] = useState<ArcGoal | null>(null)
   const [mode, setMode] = useState<'char' | 'arc'>('char')
+  const [info, setInfo] = useState<string | null>(null)
+  const infoDialog = useRef<HTMLDialogElement>(null)
+  const showInfo = (id: string) => {
+    setInfo(id)
+    infoDialog.current?.showModal()
+  }
   const have = useMemo(() => active.materials?.have ?? {}, [active.materials?.have])
   const [draft, setDraft] = useState<Goal | null>(null)
   const [picking, setPicking] = useState(false)
@@ -399,11 +420,13 @@ export function MaterialsPage() {
     const exp = isExp(id)
     return (
       <li key={id} className={'mat-tile' + (left === 0 ? ' is-done' : '') + (exp ? ' mat-tile--exp' : '')}>
-        <MatIcon id={id} />
-        <span className="mat-tile-title">
-          <span className="mat-tile-name">{name}</span>
-          {exp && <small className="muted">{x.expFor[id]}</small>}
-        </span>
+        <button type="button" className="mat-tile-open" onClick={() => showInfo(id)} aria-label={x.details(name)}>
+          <MatIcon id={id} />
+          <span className="mat-tile-title">
+            <span className="mat-tile-name">{name}</span>
+            {exp ? <small className="muted">{x.expFor[id]}</small> : mainSource(id) && <small className="mat-tile-src">{mainSource(id)}</small>}
+          </span>
+        </button>
         <span className="mat-tile-left" title={left ? (exp ? x.expAmount(fmtNum(left)) : fmtNum(left)) : undefined}>
           {left === 0 ? '✓' : short(books(id, left))}
         </span>
@@ -595,7 +618,7 @@ export function MaterialsPage() {
             </>
           )}
 
-          {prefs.view === 'list' && <MatTable ids={ids} need={need} leftOf={leftOf} haveOf={haveOf} haveInput={haveInput} nameOfItem={nameOfItem} x={x} />}
+          {prefs.view === 'list' && <MatTable ids={ids} need={need} leftOf={leftOf} haveOf={haveOf} haveInput={haveInput} nameOfItem={nameOfItem} onInfo={showInfo} x={x} />}
 
           <p className="muted small mat-note">{x.note}</p>
         </section>
@@ -674,7 +697,67 @@ export function MaterialsPage() {
           )
         )}
       </dialog>
+
+      <dialog ref={infoDialog} className="modal" aria-labelledby="mat-info-title" onClose={() => setInfo(null)} onClick={(e) => e.target === e.currentTarget && infoDialog.current?.close()}>
+        {info && <MatInfo id={info} x={x} onClose={() => infoDialog.current?.close()} />}
+      </dialog>
     </article>
+  )
+}
+
+function MatInfo({ id, x, onClose }: { id: string; x: X; onClose: () => void }) {
+  const it = itemInfo(id)
+  const activities = (it.src ?? []).filter((s) => !s.shop && !(it.mobs?.length && s.name === 'Anomaly Drop'))
+  const shops = (it.src ?? []).filter((s) => s.shop)
+  const nothing = !it.mobs?.length && !activities.length && !shops.length
+  return (
+    <div className="modal-body mat-info">
+      <div className="modal-head">
+        <MatIcon id={id} size={64} />
+        <div>
+          <h2 id="mat-info-title">{it.name}</h2>
+          {isExp(id) && <p className="muted small">{x.expFor[id]}</p>}
+        </div>
+      </div>
+      {it.desc && <p className="mat-info-desc">{it.desc}</p>}
+      <h3>{x.whereTitle}</h3>
+      {nothing && <p className="muted">{x.noSource}</p>}
+      {!!it.mobs?.length && (
+        <>
+          <p className="muted small">{x.mobsTitle}</p>
+          <ul className="mat-info-list">
+            {it.mobs.map((m) => (
+              <li key={m}>{m}</li>
+            ))}
+          </ul>
+        </>
+      )}
+      {activities.length > 0 && (
+        <>
+          <p className="muted small">{x.doTitle}</p>
+          <ul className="mat-info-list">
+            {activities.map((s) => (
+              <li key={s.name}>{s.name}</li>
+            ))}
+          </ul>
+        </>
+      )}
+      {shops.length > 0 && (
+        <>
+          <p className="muted small">{x.shopTitle}</p>
+          <ul className="mat-info-list">
+            {shops.map((s) => (
+              <li key={s.name}>{s.name}</li>
+            ))}
+          </ul>
+        </>
+      )}
+      <div className="modal-actions">
+        <button type="button" className="btn btn--ghost" onClick={onClose}>
+          {x.close}
+        </button>
+      </div>
+    </div>
   )
 }
 
@@ -685,8 +768,10 @@ function MatTable({
   haveOf,
   haveInput,
   nameOfItem,
+  onInfo,
   x,
 }: {
+  onInfo: (id: string) => void
   ids: string[]
   need: Map<string, number>
   leftOf: (id: string) => number
@@ -725,13 +810,13 @@ function MatTable({
               )}
               <tr className={left === 0 ? 'is-done' : ''}>
                 <th scope="row">
-                  <span className="mat-row-name">
+                  <button type="button" className="mat-row-name mat-row-open" onClick={() => onInfo(id)} aria-label={x.details(name)}>
                     <MatIcon id={id} size={32} />
                     <span>
                       {name}
-                      {exp && <span className="muted small"> · {x.expFor[id]}</span>}
+                      {exp ? <span className="muted small"> · {x.expFor[id]}</span> : mainSource(id) && <span className="mat-tile-src small"> · {mainSource(id)}</span>}
                     </span>
-                  </span>
+                  </button>
                 </th>
                 <td data-label={x.need} title={exp ? x.expAmount(fmtNum(need.get(id) ?? 0)) : undefined}>
                   {fmtNum(books(id, need.get(id) ?? 0))}

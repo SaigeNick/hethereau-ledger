@@ -27,7 +27,7 @@ function nameOf(field) {
   return (loc[ns]?.[field.Key] || field.LocalizedString || '').trim()
 }
 
-const [characters, breakthroughs, abilities, upgrade, items, capital, forks, forkBreak, forkUpgrade] = await Promise.all([
+const [characters, breakthroughs, abilities, upgrade, items, capital, forks, forkBreak, forkUpgrade, sourceRows, sourceDetails, monsters] = await Promise.all([
   getJson('DataTable/Character/DT_Character.json').then(rowsOf),
   getJson('DataTable/Character/DT_CharacterBreakthroughDataTable.json').then(rowsOf),
   getJson('DataTable/Character/DT_CharacterAbilityConfig.json').then(rowsOf),
@@ -37,7 +37,44 @@ const [characters, breakthroughs, abilities, upgrade, items, capital, forks, for
   getJson('DataTable/Fork/DT_ForkItemData.json').then(rowsOf),
   getJson('DataTable/Fork/DT_ForkBreakthroughData.json').then(rowsOf),
   getJson('DataTable/Fork/DT_ForkUpgradeData.json').then(rowsOf),
+  getJson('DataTable/DT_OutputSourceRowData.json').then(rowsOf),
+  getJson('DataTable/DT_OutputDetailSource.json').then(rowsOf),
+  getJson('DataTable/Monster/DT_MonsterStaticData_BigWorld.json').then(rowsOf),
 ])
+
+// Which open-world anomalies drop each monster-material family, by display name.
+const actorNames = loc.ST_ActorName ?? {}
+const dropMobs = {}
+for (const [key, row] of Object.entries(monsters)) {
+  const group = String(row.DropGroupID ?? '')
+  const m = /^drop_Mon_(OrdinaryMonMaterial_\d+)$/.exec(group)
+  if (!m) continue
+  // "mon_038_2_BP_World": try mon_038_2, mon_38_2, mon_038, mon_38 in the string tables that name monsters.
+  const m2 = /^mon_(\d+)(_\d)?/i.exec(key)
+  if (!m2) continue
+  const nums = [...new Set([m2[1], String(Number(m2[1])), String(Number(m2[1])).padStart(2, '0')])]
+  const abyss = loc.ST_AbyssBattle ?? {}
+  const pick = (keys) => keys.map((t) => actorNames[`${t}_Name`]).find(Boolean) || keys.map((t) => abyss[`${t}_BP`]).find(Boolean)
+  // A variant ("_2") can have its own name (Garuda); otherwise use the base monster's.
+  const name = (m2[2] && pick(nums.map((n) => `mon_${n}${m2[2]}`))) || pick(nums.map((n) => `mon_${n}`)) || nameOf(row.TextName)
+  if (!name) continue
+  ;(dropMobs[m[1]] ??= new Set()).add(name.trim())
+}
+
+/** Where the game says an item comes from, minus the generic selection boxes. */
+function sourcesOf(row, id) {
+  const ids = sourceRows[row?.OutputSourceID ?? id]?.SourceArray ?? []
+  const out = []
+  for (const sid of ids) {
+    if (/SelectionBox/i.test(sid)) continue
+    const d = sourceDetails[sid]
+    const name = d ? nameOf(d.ContentDesc) : ''
+    if (!name || out.some((x) => x.name === name)) continue
+    // Exchanges and shops vs. things you go and do.
+    out.push({ name, shop: d.Type === 'EItemOutputSource::OS_UI_PATH' })
+  }
+  return out
+}
 
 const QUALITY = { ORANGE: 5, PURPLE: 4, BLUE: 3, GREEN: 2, WHITE: 1 }
 const used = new Map()
@@ -47,7 +84,14 @@ function useItem(id) {
   if (!row) throw new Error(`Unknown item ${id}`)
   const quality = QUALITY[String(row.ItemQuality ?? '').split('_').pop()] ?? 1
   const icon = row.ItemIconBig?.AssetPathName || row.ItemIcon?.AssetPathName || ''
-  used.set(id, { name: nameOf(row.ItemName) || id, quality, icon })
+  const entry = { name: nameOf(row.ItemName) || id, quality, icon }
+  const src = sourcesOf(row, id)
+  if (src.length) entry.src = src
+  const family = /^(OrdinaryMonMaterial_\d+)_lv\d$/.exec(id)?.[1]
+  if (family && dropMobs[family]) entry.mobs = [...dropMobs[family]].sort()
+  const desc = nameOf(row.Description).split('\n')[0].trim()
+  if (desc) entry.desc = desc
+  used.set(id, entry)
 }
 
 /** "A:5,B:2" -> [["A",5],["B",2]] */
