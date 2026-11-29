@@ -16,12 +16,14 @@ const PRIMARY: Item[] = [
   { to: '/', label: 'nav.overview', icon: 'overview', end: true },
   { to: '/banners', label: 'nav.banners', icon: 'banners' },
   { to: '/collection', label: 'nav.collection', icon: 'collection' },
+  { to: '/materials', label: 'nav.materials', icon: 'materials' },
   { to: '/achievements', label: 'nav.achievements', icon: 'achievements' },
   { to: '/planner', label: 'nav.planner', icon: 'planner' },
 ]
 /** On phones the tab bar keeps four sections; the rest live under "More". */
-const TABS = PRIMARY.filter((i) => i.to !== '/achievements')
+const TABS = PRIMARY.filter((i) => i.to !== '/achievements' && i.to !== '/materials')
 const MORE: Item[] = [
+  { to: '/materials', label: 'nav.materials', icon: 'materials' },
   { to: '/achievements', label: 'nav.achievements', icon: 'achievements' },
   { to: '/import', label: 'nav.import', icon: 'import' },
   { to: '/profile', label: 'nav.profile', icon: 'profile' },

@@ -25,6 +25,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - run: node scripts/update-achievements.mjs
+      - run: node scripts/update-materials.mjs
       - run: npm test
       - name: Commit if changed
         run: |

@@ -54,6 +54,17 @@ export interface Profile {
   achievements?: string[]
   /** Hand corrections to the collection: extra character copies, skins marked owned (true) or not (false). */
   collection?: { chars?: Record<string, number>; skins?: Record<string, boolean> }
+  /** Materials planner: upgrade goals per character and what's in the inventory. */
+  materials?: { goals?: MaterialGoal[]; have?: Record<string, number> }
+}
+
+/** See lib/materials.ts. */
+export interface MaterialGoal {
+  char: string
+  level: number
+  stage: number
+  target: number
+  abilities: [number, number][]
 }
 
 export interface StoreState {

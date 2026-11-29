@@ -28,8 +28,8 @@ const TEXT = {
     file: 'Завантажити файл .ics',
     daily: 'Щоденне скидання',
     weekly: 'Тижневе',
-    server: (r: string) => `сервер ${r}, 05:00 за серверним часом`,
-    guessed: (r: string) => `сервер ${r} (за вашим часовим поясом; змініть у профілі)`,
+    server: (r: string, at: string) => `сервер ${r} · щодня о ${at} за вашим часом`,
+    guessed: (r: string, at: string) => `сервер ${r} (визначено автоматично, можна змінити в профілі) · щодня о ${at} за вашим часом`,
     calNote: 'Це підписка: нові банери з’являтимуться в календарі самі — старт і останній день кожного.',
   },
   en: {
@@ -50,8 +50,8 @@ const TEXT = {
     file: 'Download the .ics file',
     daily: 'Daily reset',
     weekly: 'Weekly',
-    server: (r: string) => `${r} server, 05:00 server time`,
-    guessed: (r: string) => `${r} server (from your time zone; change it in your profile)`,
+    server: (r: string, at: string) => `${r} server · daily at ${at} your time`,
+    guessed: (r: string, at: string) => `${r} server (detected automatically, change it in your profile) · daily at ${at} your time`,
     calNote: 'It’s a subscription: new banners show up in your calendar on their own, with each start and last day.',
   },
 }
@@ -186,7 +186,8 @@ export function ResetClock() {
   }
   const daily = fmt(nextDaily(region, now) - now)
   const weekly = fmt(nextWeekly(region, now) - now)
-  const where = (set ? x.server : x.guessed)(REGION_NAMES[lang][region])
+  const at = new Date(nextDaily(region, now)).toLocaleTimeString(lang === 'uk' ? 'uk-UA' : 'en-GB', { hour: '2-digit', minute: '2-digit' })
+  const where = (set ? x.server : x.guessed)(REGION_NAMES[lang][region], at)
   return (
     <div className="reset-clock">
       <span>

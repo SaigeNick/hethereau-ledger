@@ -19,7 +19,8 @@ const TEXT = {
     done: 'Готово',
     name: 'Назва профілю',
     namePh: 'Наприклад, нікнейм у грі',
-    region: 'Регіон',
+    region: 'Сервер',
+    regionHint: 'Від сервера залежать таймери скидання та статистика вашого регіону',
     regionUnknown: 'Не вибрано',
     uidHint: 'UID видно лише вам, у посилання «поділитися» він не потрапляє.',
     pulls: 'Круток',
@@ -43,7 +44,8 @@ const TEXT = {
     done: 'Done',
     name: 'Profile name',
     namePh: 'For example, your in-game name',
-    region: 'Region',
+    region: 'Server',
+    regionHint: 'Your server sets the reset timers and your regional stats',
     regionUnknown: 'Not set',
     uidHint: 'Only you see the UID; share links never include it.',
     pulls: 'Pulls',
@@ -107,7 +109,7 @@ export function ProfileHeader() {
           onChange={(e) => store.updateProfile(active.id, { name: e.target.value })}
         />
         <div className="profile-meta">
-          <label className="region-pick">
+          <label className="region-pick" title={x.regionHint}>
             <span className="muted">{x.region}</span>
             <select value={region ?? ''} onChange={(e) => store.updateProfile(active.id, { region: e.target.value || undefined })}>
               <option value="">{x.regionUnknown}</option>

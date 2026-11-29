@@ -1,0 +1,136 @@
+import data from '../data/materials.json'
+import type { MaterialGoal } from './types'
+
+/**
+ * Character upgrade costs, straight from the game's tables (see
+ * scripts/update-materials.mjs): ascension (breakthrough) stages, the four
+ * combat abilities, and the level EXP curve.
+ */
+type Cost = [item: string, count: number][]
+interface CharData {
+  /** asc[s]: breakthrough to stage s, raising the level cap to `cap`. asc[0] is the starting cap. */
+  asc: { stage: number; cap: number; cost: Cost }[]
+  /** levels[i]: going from ability level i+1 to i+2, and the ascension stage it needs. */
+  abilities: { key: string; levels: { stage: number; cost: Cost }[] }[]
+}
+interface Data {
+  items: Record<string, { name: string; quality: number }>
+  exp: number[]
+  expItems: Record<string, number>
+  chars: Record<string, CharData>
+}
+const D = data as unknown as Data
+
+export const MAX_LEVEL = 80
+export const MAX_ABILITY = 10
+export const MAX_STAGE = 6
+/** Level-up costs one Beetle Coin per 4 EXP (matches the in-game totals). */
+const EXP_PER_COIN = 4
+export const EXP = 'exp'
+export const GOLD = 'gold'
+
+export function plannable(id: string) {
+  return id in D.chars
+}
+export const PLANNABLE = Object.keys(D.chars)
+
+export function itemInfo(id: string) {
+  if (id === EXP) return { name: 'EXP', quality: 3 }
+  return D.items[id] ?? { name: id, quality: 1 }
+}
+
+/** The level cap at each ascension stage: [20, 30, …, 80]. */
+export function caps(char: string): number[] {
+  return D.chars[char]?.asc.map((s) => s.cap) ?? [20, 30, 40, 50, 60, 70, 80]
+}
+
+/** The lowest ascension stage that allows this level. */
+export function stageFor(char: string, level: number) {
+  const c = caps(char)
+  const i = c.findIndex((cap) => cap >= level)
+  return i < 0 ? c.length - 1 : i
+}
+
+/** The ascension stage an ability level needs (1 needs nothing). */
+export function abilityStage(char: string, ability: number, level: number) {
+  if (level <= 1) return 0
+  return D.chars[char]?.abilities[ability]?.levels[level - 2]?.stage ?? 0
+}
+
+export type Goal = MaterialGoal
+
+export function newGoal(char: string): Goal {
+  return { char, level: 1, stage: 0, target: MAX_LEVEL, abilities: [0, 1, 2, 3].map(() => [1, MAX_ABILITY] as [number, number]) }
+}
+
+/** What the goal really needs once ability requirements are counted: the stage and level to reach. */
+export function effectiveTarget(g: Goal) {
+  const c = caps(g.char)
+  let stage = Math.max(g.stage, stageFor(g.char, Math.max(g.target, g.level)))
+  g.abilities.forEach(([, to], i) => (stage = Math.max(stage, abilityStage(g.char, i, to))))
+  // Ascending to stage s means first reaching the previous cap.
+  const level = Math.max(g.target, g.level, stage > 0 ? c[stage - 1] : 1)
+  return { stage, level, raised: stage > stageFor(g.char, g.target) || level > g.target }
+}
+
+function add(into: Map<string, number>, cost: Cost) {
+  for (const [id, n] of cost) into.set(id, (into.get(id) ?? 0) + n)
+}
+
+/** Everything one goal costs, as item → count. EXP is counted as its own entry. */
+export function goalCost(g: Goal): Map<string, number> {
+  const out = new Map<string, number>()
+  const c = D.chars[g.char]
+  if (!c) return out
+  const { stage, level } = effectiveTarget(g)
+  let exp = 0
+  for (let lv = Math.max(1, g.level); lv < level; lv++) exp += D.exp[lv] ?? 0
+  if (exp) {
+    out.set(EXP, exp)
+    out.set(GOLD, Math.round(exp / EXP_PER_COIN))
+  }
+  for (let s = g.stage + 1; s <= stage; s++) add(out, c.asc[s]?.cost ?? [])
+  g.abilities.forEach(([from, to], i) => {
+    for (let lv = from; lv < to; lv++) add(out, c.abilities[i]?.levels[lv - 1]?.cost ?? [])
+  })
+  return out
+}
+
+export function totalCost(goals: Goal[]): Map<string, number> {
+  const out = new Map<string, number>()
+  for (const g of goals) for (const [id, n] of goalCost(g)) out.set(id, (out.get(id) ?? 0) + n)
+  return out
+}
+
+/** EXP the Hunter Guides in the inventory are worth. */
+export function expFromGuides(have: Record<string, number>) {
+  return Object.entries(D.expItems).reduce((sum, [id, exp]) => sum + (have[id] ?? 0) * exp, 0)
+}
+export const EXP_ITEMS = Object.entries(D.expItems)
+  .sort((a, b) => b[1] - a[1])
+  .map(([id, exp]) => ({ id, exp }))
+
+export type Group = 'base' | 'boss' | 'monster' | 'book' | 'weekly' | 'other'
+export function groupOf(id: string): Group {
+  if (id === GOLD || id === EXP) return 'base'
+  if (id.startsWith('Worldboss_material')) return 'boss'
+  if (id.startsWith('OrdinaryMonMaterial')) return 'monster'
+  if (id.startsWith('SkillUpMaterial')) return 'book'
+  if (id.startsWith('weeklycloneboss')) return 'weekly'
+  return 'other'
+}
+const GROUP_ORDER: Group[] = ['base', 'boss', 'monster', 'book', 'weekly', 'other']
+
+/** Stable display order: by group, then material family, then tier. */
+export function sortItems(ids: string[]) {
+  return [...ids].sort((a, b) => GROUP_ORDER.indexOf(groupOf(a)) - GROUP_ORDER.indexOf(groupOf(b)) || (a === EXP ? -1 : b === EXP ? 1 : a.localeCompare(b)))
+}
+
+/** Ability kind from the game's key: basic attack, skill, ultimate, support (QTE). */
+export function abilityKind(char: string, i: number): 'basic' | 'skill' | 'ultimate' | 'qte' {
+  const key = D.chars[char]?.abilities[i]?.key ?? ''
+  if (/Melee|Normal|Attack/i.test(key)) return 'basic'
+  if (/Ultra|Ultimate/i.test(key)) return 'ultimate'
+  if (/QTE|Support/i.test(key)) return 'qte'
+  return (['basic', 'skill', 'ultimate', 'qte'] as const)[i] ?? 'skill'
+}

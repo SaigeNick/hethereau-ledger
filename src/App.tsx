@@ -7,6 +7,7 @@ import { BannerPage } from './pages/BannerPage'
 import { BannersPage } from './pages/BannersPage'
 import { AchievementsPage } from './pages/AchievementsPage'
 import { CollectionPage } from './pages/CollectionPage'
+import { MaterialsPage } from './pages/MaterialsPage'
 import { GuidePage } from './pages/GuidePage'
 import { ImportPage } from './pages/ImportPage'
 import { PlannerPage } from './pages/PlannerPage'
@@ -36,6 +37,7 @@ export default function App() {
               <Route path="import" element={<ImportPage />} />
               <Route path="guide" element={<GuidePage />} />
               <Route path="collection" element={<CollectionPage />} />
+              <Route path="materials" element={<MaterialsPage />} />
               <Route path="achievements" element={<AchievementsPage />} />
               <Route path="banners" element={<BannersPage />} />
               <Route path="planner" element={<PlannerPage />} />

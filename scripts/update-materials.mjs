@@ -1,0 +1,132 @@
+// Rebuilds src/data/materials.json, the cost tables behind the materials
+// planner, from the community datamine (Waifus-Grace/NTE_Assets). Everything
+// comes straight from the game's own tables: ascension (breakthrough) costs,
+// the four combat abilities' level-up costs, and the level EXP curve.
+//
+//   node scripts/update-materials.mjs [--ref main]
+
+import { readFile, writeFile } from 'node:fs/promises'
+
+const args = process.argv.slice(2)
+const ref = args.includes('--ref') ? args[args.indexOf('--ref') + 1] : 'main'
+const RAW = `https://raw.githubusercontent.com/Waifus-Grace/NTE_Assets/${ref}/`
+
+async function getJson(path) {
+  const res = await fetch(RAW + path)
+  if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`)
+  return res.json()
+}
+const rowsOf = (table) => (Array.isArray(table) ? table[0].Rows : table.Rows)
+
+const loc = await getJson('Localization/en/game.json')
+function nameOf(field) {
+  if (!field) return ''
+  const ns = String(field.TableId ?? '').split('.').pop()
+  return (loc[ns]?.[field.Key] || field.LocalizedString || '').trim()
+}
+
+const [characters, breakthroughs, abilities, upgrade, items, capital] = await Promise.all([
+  getJson('DataTable/Character/DT_Character.json').then(rowsOf),
+  getJson('DataTable/Character/DT_CharacterBreakthroughDataTable.json').then(rowsOf),
+  getJson('DataTable/Character/DT_CharacterAbilityConfig.json').then(rowsOf),
+  getJson('DataTable/Character/DT_CharacterUpgradeDataTable.json').then(rowsOf),
+  getJson('DataTable/Inventory/DT_ItemConfig.json').then(rowsOf),
+  getJson('DataTable/Inventory/DT_CapitalItemConfig.json').then(rowsOf),
+])
+
+const QUALITY = { ORANGE: 5, PURPLE: 4, BLUE: 3, GREEN: 2, WHITE: 1 }
+const used = new Map()
+function useItem(id) {
+  if (used.has(id)) return
+  const row = items[id] ?? capital[id] ?? capital[id[0].toUpperCase() + id.slice(1)]
+  if (!row) throw new Error(`Unknown item ${id}`)
+  const quality = QUALITY[String(row.ItemQuality ?? '').split('_').pop()] ?? 1
+  used.set(id, { name: nameOf(row.ItemName) || id, quality })
+}
+
+/** "A:5,B:2" -> [["A",5],["B",2]] */
+function parseList(s) {
+  return String(s ?? '')
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .map((x) => {
+      const [id, n] = x.split(':')
+      return [id.trim(), Number(n)]
+    })
+    .filter(([id, n]) => id && id !== '0' && n > 0)
+}
+
+function find(obj, key) {
+  if (obj && typeof obj === 'object') {
+    if (key in obj) return obj[key]
+    for (const v of Object.values(obj)) {
+      const r = find(v, key)
+      if (r !== undefined) return r
+    }
+  }
+  return undefined
+}
+
+// Breakthrough rows are grouped per character pack, with inconsistent casing.
+const packs = new Map()
+for (const [key, row] of Object.entries(breakthroughs)) {
+  const m = /^(.*)_Breakthrough_(\d+)$/.exec(key)
+  if (!m) continue
+  const pack = m[1].toLowerCase()
+  if (!packs.has(pack)) packs.set(pack, [])
+  packs.get(pack)[Number(m[2])] = row
+}
+
+// The playable roster the site already shows, plus the protagonist.
+const roster = JSON.parse(await readFile(new URL('../src/data/collection.json', import.meta.url), 'utf8')).characters
+const ids = [...roster, '1046']
+
+const chars = {}
+for (const id of ids) {
+  const char = characters[id]
+  const packId = String(find(char, 'BreakthroughPackId') ?? '').replace(/_Breakthrough$/i, '').toLowerCase()
+  const pack = packs.get(packId)
+  const abil = abilities[id]?.CharacterAbilityList
+  if (!pack || !abil) {
+    console.warn(`skip ${id}: no ${!pack ? 'breakthrough pack ' + packId : 'abilities'}`)
+    continue
+  }
+  // asc[s] = cost of breakthrough s (stage s-1 -> s), raising the cap to `cap`.
+  const asc = pack.map((row, stage) => {
+    const cost = [...parseList(row.NeedGolds), ...parseList(row.NeedItems)]
+    cost.forEach(([i]) => useItem(i))
+    return { stage, cap: row.MaxCharacterLevel, cost }
+  })
+  const combat = abil
+    .filter((a) => a.Value.AbilityType === 'ECharacterAbilityType::Proactive')
+    .sort((a, b) => a.Value.AbilityIndex - b.Value.AbilityIndex)
+    .map((a) => ({
+      key: a.Key,
+      // levels[i] = cost to go from level i+1 to i+2, and the ascension stage it needs.
+      levels: a.Value.LevelsCostItems.map((l) => {
+        const cost = l.CostItems.filter((c) => c.Number > 0).map((c) => [c.ID, c.Number])
+        cost.forEach(([i]) => useItem(i))
+        return { stage: l.RequireTupoLevel, cost }
+      }),
+    }))
+  if (combat.length !== 4) console.warn(`${id}: ${combat.length} combat abilities`)
+  chars[id] = { asc, abilities: combat }
+}
+
+// exp[L] = EXP to go from level L to L+1 (row L+1 in the game's table).
+const exp = [0]
+for (let lv = 1; lv < 80; lv++) exp.push(upgrade[`character_Upgrade_${lv + 1}`].NeedExp)
+
+const EXP_ITEMS = { CharacterUpMaterial_lv1: 1000, CharacterUpMaterial_lv2: 5000, CharacterUpMaterial_lv3: 20000 }
+Object.keys(EXP_ITEMS).forEach(useItem)
+
+const out = {
+  source: `Waifus-Grace/NTE_Assets@${ref}`,
+  items: Object.fromEntries([...used].sort(([a], [b]) => (a < b ? -1 : 1))),
+  exp,
+  expItems: EXP_ITEMS,
+  chars,
+}
+await writeFile(new URL('../src/data/materials.json', import.meta.url), JSON.stringify(out) + '\n')
+console.log(`materials.json: ${Object.keys(chars).length} characters, ${used.size} items`)

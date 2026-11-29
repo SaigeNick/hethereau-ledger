@@ -3389,3 +3389,285 @@ h2.spaced {
     grid-template-columns: 1fr;
   }
 }
+
+/* Materials planner */
+.btn--sm {
+  padding: 6px 12px;
+  font-size: 0.85rem;
+}
+.modal--wide[open] {
+  width: min(620px, calc(100% - 24px));
+}
+.goal-list {
+  list-style: none;
+  margin: 8px 0 32px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
+}
+.goal-card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 14px;
+  align-items: center;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--night-2);
+}
+.goal-body {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.goal-body strong {
+  font-size: 1.05rem;
+}
+.goal-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+.goal-add {
+  width: 100%;
+  height: 100%;
+  min-height: 112px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 1px dashed var(--line);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--muted);
+  font: 600 1rem var(--body);
+  cursor: pointer;
+}
+.goal-add span {
+  font-size: 1.5rem;
+  color: var(--pink);
+}
+.goal-add:hover,
+.goal-add:focus-visible {
+  border-color: var(--pink);
+  color: var(--ink);
+}
+.pick-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.pick {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 10px 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--night-3);
+  color: var(--ink);
+  font: 0.85rem var(--body);
+  cursor: pointer;
+}
+.pick:hover:not(:disabled),
+.pick:focus-visible {
+  border-color: var(--pink);
+}
+.pick:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.goal-editor fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0 0 18px;
+}
+.goal-editor legend {
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+.goal-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.goal-row label {
+  display: grid;
+  gap: 4px;
+}
+.goal-row input,
+.goal-row select,
+.mat-input {
+  width: 84px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--night);
+  color: var(--ink);
+  font: 1rem var(--body);
+}
+.goal-ability {
+  align-items: center;
+}
+.goal-ability-name {
+  flex: 1;
+  min-width: 0;
+}
+.goal-ability select {
+  width: 70px;
+}
+.goal-editor .check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.modal-actions .spacer {
+  flex: 1;
+}
+.mat-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.mat-head h2 {
+  margin: 0;
+}
+.mat-done {
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: rgba(79, 227, 210, 0.1);
+  color: var(--teal);
+  font-weight: 600;
+}
+.mat-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.mat-table th,
+.mat-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+}
+.mat-table th[scope='row'],
+.mat-table thead th:first-child,
+.mat-group th {
+  text-align: left;
+  font-weight: 500;
+}
+.mat-table thead th {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+.mat-group th {
+  padding-top: 20px;
+  color: var(--muted);
+  font-size: 0.85rem;
+  border-bottom-color: transparent;
+}
+.mat-table .mat-input {
+  width: 116px;
+  text-align: right;
+  padding: 6px 8px;
+}
+.mat-left {
+  color: var(--sodium);
+  font-weight: 600;
+}
+.mat-table tr.is-done .mat-left {
+  color: var(--teal);
+}
+.mat-sub th[scope='row'] {
+  padding-left: 30px;
+  color: var(--muted);
+}
+.mat-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 10px;
+  border-radius: 2px;
+  transform: rotate(45deg);
+  background: var(--rank-b);
+}
+.mat-dot.q2 {
+  background: #6fd08c;
+}
+.mat-dot.q3 {
+  background: #5aa9ff;
+}
+.mat-dot.q4 {
+  background: var(--violet);
+}
+.mat-dot.q5 {
+  background: var(--sodium);
+}
+.mat-note {
+  margin-top: 14px;
+}
+@media (max-width: 600px) {
+  .goal-list {
+    grid-template-columns: 1fr;
+  }
+  /* Each material becomes a small card: name on top, need / have / left below. */
+  .mat-table,
+  .mat-table tbody {
+    display: block;
+  }
+  .mat-table thead {
+    display: none;
+  }
+  .mat-table tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    align-items: end;
+    gap: 4px 10px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .mat-table th,
+  .mat-table td {
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+  .mat-table th[scope='row'],
+  .mat-group th {
+    grid-column: 1 / -1;
+  }
+  .mat-group {
+    border-bottom: 0 !important;
+    padding-bottom: 0 !important;
+  }
+  .mat-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.75rem;
+    color: var(--muted);
+    margin-bottom: 2px;
+  }
+  .mat-table .mat-input {
+    width: 100%;
+    text-align: left;
+  }
+  .mat-left .small {
+    display: block;
+  }
+  .mat-sub th[scope='row'] {
+    padding-left: 20px;
+  }
+  .mat-sub-need {
+    visibility: hidden;
+  }
+}

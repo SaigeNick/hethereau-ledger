@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { accountMatch, mergeRecords, normalizePools, type ParsedExport } from './importer'
-import { emptyRecords, POOL_IDS, type PoolId, type Profile, type PullRecord, type SharedSnapshot, type StoreState } from './types'
+import { emptyRecords, POOL_IDS, type MaterialGoal, type PoolId, type Profile, type PullRecord, type SharedSnapshot, type StoreState } from './types'
 
 const KEY = 'hethereau-ledger.v1'
 let askedPersist = false
@@ -63,6 +63,11 @@ interface StoreApi {
   setCharacterManual: (id: string, manual: number) => void
   /** Marks an event skin owned or not; undefined goes back to automatic. */
   setSkin: (id: string, owned: boolean | undefined) => void
+  /** Adds or replaces the planner goal for a character. */
+  setMaterialGoal: (goal: MaterialGoal) => void
+  removeMaterialGoal: (char: string) => void
+  /** How many of an item the player has; 0 clears it. */
+  setMaterialHave: (item: string, count: number) => void
 }
 
 const Ctx = createContext<StoreApi | null>(null)
@@ -169,6 +174,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           if (manual === 0) delete chars[id]
           else chars[id] = manual
           return { ...p, collection: { ...p.collection, chars } }
+        })
+      },
+      setMaterialGoal(goal) {
+        patch(activeOf(cur()).id, (p) => {
+          const goals = [...(p.materials?.goals ?? [])]
+          const i = goals.findIndex((g) => g.char === goal.char)
+          if (i < 0) goals.push(goal)
+          else goals[i] = goal
+          return { ...p, materials: { ...p.materials, goals } }
+        })
+      },
+      removeMaterialGoal(char) {
+        patch(activeOf(cur()).id, (p) => ({ ...p, materials: { ...p.materials, goals: (p.materials?.goals ?? []).filter((g) => g.char !== char) } }))
+      },
+      setMaterialHave(item, count) {
+        patch(activeOf(cur()).id, (p) => {
+          const have = { ...(p.materials?.have ?? {}) }
+          if (count > 0) have[item] = Math.floor(count)
+          else delete have[item]
+          return { ...p, materials: { ...p.materials, have } }
         })
       },
       setSkin(id, owned) {
