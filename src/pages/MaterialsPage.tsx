@@ -1,6 +1,7 @@
 import { Fragment, useMemo, useRef, useState } from 'react'
 import { Portrait } from '../components/Portrait'
 import { lookup } from '../lib/dictionary'
+import type { Rank } from '../lib/types'
 import { useI18n } from '../lib/i18n'
 import {
   abilityKind,
@@ -329,7 +330,7 @@ export function MaterialsPage() {
   )
 }
 
-function GoalEditor({ goal, onChange, onSave, onCancel, name, rank }: { goal: Goal; onChange: (g: Goal) => void; onSave: () => void; onCancel: () => void; name: string; rank: 'S' | 'A' | 'B' | 'C' }) {
+function GoalEditor({ goal, onChange, onSave, onCancel, name, rank }: { goal: Goal; onChange: (g: Goal) => void; onSave: () => void; onCancel: () => void; name: string; rank: Rank }) {
   const { lang } = useI18n()
   const x = TEXT[lang]
   const c = caps(goal.char)
