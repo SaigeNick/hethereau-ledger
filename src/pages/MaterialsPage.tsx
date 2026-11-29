@@ -24,6 +24,7 @@ import {
   itemInfo,
   mainSource,
   MAX_ABILITY,
+  portraitUrl,
   MAX_LEVEL,
   newArcGoal,
   newGoal,
@@ -200,6 +201,19 @@ function MatIcon({ id, size = 48 }: { id: string; size?: number }) {
   return (
     <span className={`mat-icon q${itemInfo(id).quality}`} style={{ width: size, height: size }} aria-hidden="true">
       {src && <img src={src} alt="" width={size} height={size} loading="lazy" />}
+    </span>
+  )
+}
+
+/** A row of small bestiary portraits, so people recognise the anomaly even without knowing its name. */
+function Faces({ keys, max = 4, size = 34 }: { keys: string[]; max?: number; size?: number }) {
+  if (!keys.length) return null
+  return (
+    <span className="faces" aria-hidden="true">
+      {keys.slice(0, max).map((k) => (
+        <img key={k} src={portraitUrl(k)} alt="" width={size} height={size} loading="lazy" />
+      ))}
+      {keys.length > max && <span className="faces-more">+{keys.length - max}</span>}
     </span>
   )
 }
@@ -424,9 +438,15 @@ export function MaterialsPage() {
           <MatIcon id={id} />
           <span className="mat-tile-title">
             <span className="mat-tile-name">{name}</span>
-            {exp ? <small className="muted">{x.expFor[id]}</small> : mainSource(id) && <small className="mat-tile-src">{mainSource(id)}</small>}
+            {exp ? <small className="muted">{x.expFor[id]}</small> : mainSource(id) && !mainSource(id)!.faces.length && <small className="mat-tile-src">{mainSource(id)!.text}</small>}
           </span>
         </button>
+        {!exp && !!mainSource(id)?.faces.length && (
+          <button type="button" className="mat-tile-faces" onClick={() => showInfo(id)} title={mainSource(id)!.text} aria-label={x.details(name)}>
+            <Faces keys={mainSource(id)!.faces} />
+            {mainSource(id)!.faces.length === 1 && <span>{mainSource(id)!.text}</span>}
+          </button>
+        )}
         <span className="mat-tile-left" title={left ? (exp ? x.expAmount(fmtNum(left)) : fmtNum(left)) : undefined}>
           {left === 0 ? '✓' : short(books(id, left))}
         </span>
@@ -725,9 +745,12 @@ function MatInfo({ id, x, onClose }: { id: string; x: X; onClose: () => void }) 
       {!!it.mobs?.length && (
         <>
           <p className="muted small">{x.mobsTitle}</p>
-          <ul className="mat-info-list">
+          <ul className="mob-grid">
             {it.mobs.map((m) => (
-              <li key={m}>{m}</li>
+              <li key={m.name}>
+                {m.img ? <img src={portraitUrl(m.img)} alt="" width={64} height={64} loading="lazy" /> : <span className="mob-blank" aria-hidden="true" />}
+                <span>{m.name}</span>
+              </li>
             ))}
           </ul>
         </>
@@ -735,9 +758,12 @@ function MatInfo({ id, x, onClose }: { id: string; x: X; onClose: () => void }) 
       {activities.length > 0 && (
         <>
           <p className="muted small">{x.doTitle}</p>
-          <ul className="mat-info-list">
-            {activities.map((s) => (
-              <li key={s.name}>{s.name}</li>
+          <ul className={activities.some((a) => a.img) ? 'mob-grid mob-grid--wide' : 'mat-info-list'}>
+            {activities.map((a) => (
+              <li key={a.name}>
+                {activities.some((b) => b.img) && (a.img ? <img src={portraitUrl(a.img)} alt="" width={64} height={64} loading="lazy" /> : <span className="mob-blank" aria-hidden="true" />)}
+                <span>{a.name}</span>
+              </li>
             ))}
           </ul>
         </>
@@ -814,7 +840,7 @@ function MatTable({
                     <MatIcon id={id} size={32} />
                     <span>
                       {name}
-                      {exp ? <span className="muted small"> · {x.expFor[id]}</span> : mainSource(id) && <span className="mat-tile-src small"> · {mainSource(id)}</span>}
+                      {exp ? <span className="muted small"> · {x.expFor[id]}</span> : mainSource(id) && <span className="mat-tile-src small"> · {mainSource(id)!.text}</span>}
                     </span>
                   </button>
                 </th>

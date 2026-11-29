@@ -27,7 +27,7 @@ function nameOf(field) {
   return (loc[ns]?.[field.Key] || field.LocalizedString || '').trim()
 }
 
-const [characters, breakthroughs, abilities, upgrade, items, capital, forks, forkBreak, forkUpgrade, sourceRows, sourceDetails, monsters] = await Promise.all([
+const [characters, breakthroughs, abilities, upgrade, items, capital, forks, forkBreak, forkUpgrade, sourceRows, sourceDetails] = await Promise.all([
   getJson('DataTable/Character/DT_Character.json').then(rowsOf),
   getJson('DataTable/Character/DT_CharacterBreakthroughDataTable.json').then(rowsOf),
   getJson('DataTable/Character/DT_CharacterAbilityConfig.json').then(rowsOf),
@@ -39,43 +39,66 @@ const [characters, breakthroughs, abilities, upgrade, items, capital, forks, for
   getJson('DataTable/Fork/DT_ForkUpgradeData.json').then(rowsOf),
   getJson('DataTable/DT_OutputSourceRowData.json').then(rowsOf),
   getJson('DataTable/DT_OutputDetailSource.json').then(rowsOf),
-  getJson('DataTable/Monster/DT_MonsterStaticData_BigWorld.json').then(rowsOf),
 ])
 
-// Which open-world anomalies drop each monster-material family, by display name.
+// Portraits of anomalies and bosses from the in-game bestiary, and their names.
 const actorNames = loc.ST_ActorName ?? {}
-const dropMobs = {}
-for (const [key, row] of Object.entries(monsters)) {
-  const group = String(row.DropGroupID ?? '')
-  const m = /^drop_Mon_(OrdinaryMonMaterial_\d+)$/.exec(group)
-  if (!m) continue
-  // "mon_038_2_BP_World": try mon_038_2, mon_38_2, mon_038, mon_38 in the string tables that name monsters.
-  const m2 = /^mon_(\d+)(_\d)?/i.exec(key)
-  if (!m2) continue
-  const nums = [...new Set([m2[1], String(Number(m2[1])), String(Number(m2[1])).padStart(2, '0')])]
-  const abyss = loc.ST_AbyssBattle ?? {}
-  const pick = (keys) => keys.map((t) => actorNames[`${t}_Name`]).find(Boolean) || keys.map((t) => abyss[`${t}_BP`]).find(Boolean)
-  // A variant ("_2") can have its own name (Garuda); otherwise use the base monster's.
-  const name = (m2[2] && pick(nums.map((n) => `mon_${n}${m2[2]}`))) || pick(nums.map((n) => `mon_${n}`)) || nameOf(row.TextName)
-  if (!name) continue
-  ;(dropMobs[m[1]] ??= new Set()).add(name.trim())
+const abyss = loc.ST_AbyssBattle ?? {}
+const HEADS = 'UI/MonsterManual/MonsterHeadIcon/200x200/'
+// Which portrait files exist: try the likely spellings against the raw files (cached).
+const headCache = new Map()
+async function headExists(file) {
+  if (!headCache.has(file)) headCache.set(file, fetch(RAW + HEADS + file, { method: 'HEAD' }).then((r) => r.ok))
+  return headCache.get(file)
+}
+/** "mon_018_BP" / "Boss_07_BP_WorldBoss" / "WeeklyClone_Boss05" -> its name and portrait file, if any. */
+async function actorOf(ref) {
+  const m = /^(mon|boss)_?0*(\d+)(_\d)?/i.exec(ref.replace(/^WeeklyClone_/i, ''))
+  if (!m) return null
+  const kind = m[1].toLowerCase()
+  const n = m[2]
+  const nums = [...new Set([n, n.padStart(2, '0'), n.padStart(3, '0')])]
+  const keys = [...(m[3] ? nums.map((x) => `${kind}_${x}${m[3]}`) : []), ...nums.map((x) => `${kind}_${x}`)]
+  const name = keys.map((k) => actorNames[`${k}_Name`]).find(Boolean) || keys.map((k) => abyss[`${k}_BP`]).find(Boolean) || ''
+  const files = [...keys, ...keys.map((k) => `${k}_2`)].flatMap((k) => [`${k}.png`, `${k[0].toUpperCase()}${k.slice(1)}.png`])
+  let file
+  for (const f of files) if (!file && (await headExists(f))) file = f
+  return { name: name.trim(), file }
+}
+
+const portraits = new Map() // file key -> repo path
+function portrait(actor) {
+  if (!actor?.file) return undefined
+  const key = 'p-' + actor.file.replace(/\.png$/i, '').toLowerCase()
+  portraits.set(key, HEADS + actor.file)
+  return key
 }
 
 /** Where the game says an item comes from, minus the generic selection boxes. */
-function sourcesOf(row, id) {
+async function sourcesOf(row, id) {
   const ids = sourceRows[row?.OutputSourceID ?? id]?.SourceArray ?? []
   const out = []
+  let mobs
   for (const sid of ids) {
     if (/SelectionBox/i.test(sid)) continue
     const d = sourceDetails[sid]
     const name = d ? nameOf(d.ContentDesc) : ''
     if (!name || out.some((x) => x.name === name)) continue
+    const jump = d.JumpToUIData ?? {}
+    const params = (jump.UIParaming ?? []).filter(Boolean)
+    if (jump.QuestUIType === 'EQuestUIType::QUT_MultiMonsterTrack') {
+      // "Anomaly Drop": the game lists the anomalies its Track button points at.
+      mobs = (await Promise.all(params.map(actorOf)))
+        .filter((a) => a?.name)
+        .map((a) => ({ name: a.name, img: portrait(a) }))
+        .filter((a, i, all) => all.findIndex((b) => b.name === a.name) === i)
+    }
+    const boss = /Boss/i.test(params[0] ?? '') ? await actorOf(params[0]) : null
     // Exchanges and shops vs. things you go and do.
-    out.push({ name, shop: d.Type === 'EItemOutputSource::OS_UI_PATH' })
+    out.push({ name, shop: d.Type === 'EItemOutputSource::OS_UI_PATH', ...(boss?.file ? { img: portrait(boss) } : {}) })
   }
-  return out
+  return { src: out, mobs }
 }
-
 const QUALITY = { ORANGE: 5, PURPLE: 4, BLUE: 3, GREEN: 2, WHITE: 1 }
 const used = new Map()
 function useItem(id) {
@@ -85,10 +108,7 @@ function useItem(id) {
   const quality = QUALITY[String(row.ItemQuality ?? '').split('_').pop()] ?? 1
   const icon = row.ItemIconBig?.AssetPathName || row.ItemIcon?.AssetPathName || ''
   const entry = { name: nameOf(row.ItemName) || id, quality, icon }
-  const src = sourcesOf(row, id)
-  if (src.length) entry.src = src
-  const family = /^(OrdinaryMonMaterial_\d+)_lv\d$/.exec(id)?.[1]
-  if (family && dropMobs[family]) entry.mobs = [...dropMobs[family]].sort()
+  entry.row = row
   const desc = nameOf(row.Description).split('\n')[0].trim()
   if (desc) entry.desc = desc
   used.set(id, entry)
@@ -203,6 +223,14 @@ for (let lv = 1; lv < 80; lv++) exp.push(upgrade[`character_Upgrade_${lv + 1}`].
 const EXP_ITEMS = { CharacterUpMaterial_lv1: 1000, CharacterUpMaterial_lv2: 5000, CharacterUpMaterial_lv3: 20000 }
 Object.keys(EXP_ITEMS).forEach(useItem)
 
+// Where each item comes from (needs network lookups for portraits, so after collecting).
+for (const [id, entry] of used) {
+  const { src, mobs } = await sourcesOf(entry.row, id)
+  delete entry.row
+  if (src.length) entry.src = src
+  if (mobs?.length) entry.mobs = mobs
+}
+
 // Icons: the game's own item pictures, as small webp files in public/mat-icons.
 await mkdir('public/mat-icons', { recursive: true })
 for (const [id, item] of used) {
@@ -241,6 +269,18 @@ for (const [id, arc] of Object.entries(arcs)) {
   const img = await sharp(Buffer.from(await res.arrayBuffer())).resize(96, 96, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).webp({ quality: 85 }).toBuffer()
   await writeFile(file, img)
   arc.icon = true
+}
+
+for (const [key, src] of portraits) {
+  const file = `public/mat-icons/${key}.webp`
+  if (existsSync(file)) continue
+  const res = await fetch(RAW + src)
+  if (!res.ok) {
+    console.warn(`no portrait ${src}`)
+    continue
+  }
+  const img = await sharp(Buffer.from(await res.arrayBuffer())).resize(96, 96, { fit: 'cover', position: 'top' }).webp({ quality: 82 }).toBuffer()
+  await writeFile(file, img)
 }
 
 const out = {

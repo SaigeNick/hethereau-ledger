@@ -3946,6 +3946,7 @@ h2.spaced {
 .mat-tile {
   grid-template-areas:
     'head head'
+    'faces faces'
     'left left'
     'need need'
     'have have';
@@ -3999,4 +4000,77 @@ h2.spaced {
 .mat-tile-open .mat-icon,
 .mat-tile-open .mat-tile-title {
   grid-area: auto;
+}
+
+/* Bestiary portraits for where materials drop */
+.faces {
+  display: inline-flex;
+  align-items: center;
+}
+.faces img {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #2e3563;
+  border: 2px solid var(--night-2);
+  margin-left: -8px;
+}
+.faces img:first-child {
+  margin-left: 0;
+}
+.faces-more {
+  margin-left: 6px;
+  font-size: 0.75rem;
+  color: var(--teal);
+}
+.mat-tile-faces {
+  grid-area: faces;
+  justify-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--teal);
+  font: 0.72rem/1.25 var(--body);
+  text-align: left;
+  cursor: pointer;
+}
+.mat-tile-faces:hover img,
+.mat-tile-faces:focus-visible img {
+  border-color: var(--pink);
+}
+.mob-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 10px;
+}
+.mob-grid li {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+  font-size: 0.82rem;
+  line-height: 1.25;
+}
+.mob-grid img,
+.mob-blank {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--night-3);
+  border: 1px solid var(--line);
+}
+.mob-blank {
+  display: block;
+}
+.mob-grid--wide {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
 }

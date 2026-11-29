@@ -12,9 +12,9 @@ export interface ItemData {
   quality: number
   icon?: boolean
   /** Where the game says it comes from; `shop` marks exchanges and shops. */
-  src?: { name: string; shop: boolean }[]
-  /** Open-world anomalies that drop it. */
-  mobs?: string[]
+  src?: { name: string; shop: boolean; img?: string }[]
+  /** Open-world anomalies that drop it, with their bestiary portrait. */
+  mobs?: { name: string; img?: string }[]
   desc?: string
 }
 interface ArcData {
@@ -255,8 +255,15 @@ export function allocate(goals: AnyGoal[] | Goal[], have: Record<string, number>
 }
 
 /** The one source worth a line on a tile: the anomalies, else the first activity, else a shop. */
-export function mainSource(id: string): string | null {
+export function mainSource(id: string): { text: string; faces: string[] } | null {
   const it = itemInfo(id)
-  if (it.mobs?.length) return it.mobs.length > 2 ? `${it.mobs.slice(0, 2).join(', ')} +${it.mobs.length - 2}` : it.mobs.join(', ')
-  return it.src?.find((s) => !s.shop)?.name ?? it.src?.[0]?.name ?? null
+  if (it.mobs?.length) {
+    const names = it.mobs.map((m) => m.name)
+    return { text: names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(', '), faces: it.mobs.flatMap((m) => (m.img ? [m.img] : [])) }
+  }
+  const s = it.src?.find((x) => !x.shop) ?? it.src?.[0]
+  return s ? { text: s.name, faces: s.img ? [s.img] : [] } : null
 }
+
+/** A bestiary portrait (anomaly or boss) shipped with the site. */
+export const portraitUrl = (key: string) => `${import.meta.env.BASE_URL}mat-icons/${key}.webp`
