@@ -3683,9 +3683,17 @@ h2.spaced {
 .mat-tile .mat-icon {
   grid-area: icon;
 }
-.mat-tile-name {
+.mat-tile-title {
   grid-area: name;
   align-self: center;
+  min-width: 0;
+}
+.mat-tile--guide .mat-tile-name,
+.mat-tile > .mat-tile-name {
+  grid-area: name;
+  align-self: center;
+}
+.mat-tile-name {
   font-size: 0.85rem;
   line-height: 1.25;
   display: -webkit-box;
@@ -3841,4 +3849,70 @@ h2.spaced {
   .mat-sub-need {
     visibility: hidden;
   }
+}
+
+/* Materials: EXP tiles and Arcs */
+.mat-tile-title small {
+  display: block;
+  font-size: 0.72rem;
+  margin-top: 2px;
+}
+.mat-sub-title {
+  margin: 16px 0 4px;
+  font: 500 0.85rem var(--body);
+  color: var(--muted);
+}
+.goal-arc {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.goal-arc strong {
+  flex: 1;
+  min-width: 120px;
+}
+.pick-arc-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+  background: linear-gradient(160deg, #2a3058, #1c2142);
+  overflow: hidden;
+}
+.goal-arc .pick-arc-icon {
+  width: 44px;
+  height: 44px;
+}
+.pick-arc-icon img {
+  width: 92%;
+  height: 92%;
+  object-fit: contain;
+}
+.rank-s .pick-arc-icon,
+.pick-arc-icon.rank-s {
+  background: linear-gradient(160deg, #5a3d22, #2a1f2c);
+}
+.rank-a .pick-arc-icon,
+.pick-arc-icon.rank-a {
+  background: linear-gradient(160deg, #3d2f6e, #1f1d45);
+}
+.rank-b .pick-arc-icon,
+.pick-arc-icon.rank-b {
+  background: linear-gradient(160deg, #23406b, #1c2442);
+}
+.pick--arc span:last-child {
+  font-size: 0.78rem;
+  line-height: 1.25;
+  text-align: center;
+}
+.pick[aria-pressed='true'] {
+  border-color: var(--pink);
+}
+.goal-add--sm {
+  min-height: 0;
+  padding: 14px;
+  font-size: 0.95rem;
 }

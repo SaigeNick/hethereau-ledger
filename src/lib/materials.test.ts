@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { EXP, GOLD, allocate, effectiveTarget, goalCost, newGoal, stageFor, totalCost } from './materials'
+import { ARC_EXP, EXP, GOLD, allocate, arcInfo, arcsFor, effectiveTarget, goalCost, newGoal, stageFor, totalCost } from './materials'
 
 const IROI = '1075'
 
@@ -51,5 +51,21 @@ describe('sharing the inventory between goals', () => {
     const res = allocate([a, b], { Worldboss_material_03: 100 })
     expect(res[0].get('Worldboss_material_03')).toEqual([86, 0])
     expect(res[1].get('Worldboss_material_03')).toEqual([86, 72])
+  })
+})
+
+describe('arcs', () => {
+  it('counts an S-Class Arc ascension like the game (420,000 coins, 14/18/18)', () => {
+    const g = { ...newGoal('1090'), target: 1, abilities: [], arc: { id: 'fork_elyms', level: 1, stage: 0, target: 80 } }
+    const cost = goalCost(g)
+    expect(cost.get('WeaponBreakMaterial_02_lv1')).toBe(14)
+    expect(cost.get('WeaponBreakMaterial_02_lv3')).toBe(18)
+    expect(cost.get(GOLD)).toBe(420_000)
+    expect(cost.get(ARC_EXP)).toBeGreaterThan(0)
+  })
+
+  it('offers the arcs a character can equip', () => {
+    expect(arcsFor('1090')).toContain('fork_elyms')
+    expect(arcsFor('1090').every((id) => arcInfo(id).group === arcInfo('fork_elyms').group)).toBe(true)
   })
 })

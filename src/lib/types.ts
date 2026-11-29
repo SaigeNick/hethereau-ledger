@@ -65,6 +65,8 @@ export interface MaterialGoal {
   stage: number
   target: number
   abilities: [number, number][]
+  /** The Arc to level alongside: current level and stage, target level. */
+  arc?: { id: string; level: number; stage: number; target: number }
 }
 
 export interface StoreState {

@@ -27,13 +27,16 @@ function nameOf(field) {
   return (loc[ns]?.[field.Key] || field.LocalizedString || '').trim()
 }
 
-const [characters, breakthroughs, abilities, upgrade, items, capital] = await Promise.all([
+const [characters, breakthroughs, abilities, upgrade, items, capital, forks, forkBreak, forkUpgrade] = await Promise.all([
   getJson('DataTable/Character/DT_Character.json').then(rowsOf),
   getJson('DataTable/Character/DT_CharacterBreakthroughDataTable.json').then(rowsOf),
   getJson('DataTable/Character/DT_CharacterAbilityConfig.json').then(rowsOf),
   getJson('DataTable/Character/DT_CharacterUpgradeDataTable.json').then(rowsOf),
   getJson('DataTable/Inventory/DT_ItemConfig.json').then(rowsOf),
   getJson('DataTable/Inventory/DT_CapitalItemConfig.json').then(rowsOf),
+  getJson('DataTable/Fork/DT_ForkItemData.json').then(rowsOf),
+  getJson('DataTable/Fork/DT_ForkBreakthroughData.json').then(rowsOf),
+  getJson('DataTable/Fork/DT_ForkUpgradeData.json').then(rowsOf),
 ])
 
 const QUALITY = { ORANGE: 5, PURPLE: 4, BLUE: 3, GREEN: 2, WHITE: 1 }
@@ -114,8 +117,40 @@ for (const id of ids) {
       }),
     }))
   if (combat.length !== 4) console.warn(`${id}: ${combat.length} combat abilities`)
-  chars[id] = { asc, abilities: combat }
+  const group = String(find(char, 'CharacterGroupType') ?? '').split('_').pop()
+  chars[id] = { group, asc, abilities: combat }
 }
+
+// Arcs: ascension packs, the EXP curve they level on, and the character group they suit.
+const RANK = { ORANGE: 'S', PURPLE: 'A', BLUE: 'B' }
+const arcs = {}
+const arcExp = {}
+for (const [id, row] of Object.entries(forks)) {
+  const el = row.ElementData ?? {}
+  const name = nameOf(row.ItemName)
+  if (!name || !el.BreakthroughPackId) continue
+  const pack = []
+  for (let s = 0; forkBreak[`${el.BreakthroughPackId}_${s}`]; s++) {
+    const r = forkBreak[`${el.BreakthroughPackId}_${s}`]
+    const cost = [...parseList(r.NeedGolds), ...parseList(r.NeedItems)]
+    cost.forEach(([i]) => useItem(i))
+    pack.push({ stage: s, cap: r.MaxForkLevel, cost })
+  }
+  if (!pack.length) continue
+  const curve = el.UpgradePackId
+  if (!arcExp[curve]) {
+    // arcExp[c][L] = EXP to go from arc level L to L+1.
+    const e = [0]
+    for (let lv = 1; lv < 80 && forkUpgrade[`${curve}_${lv + 1}`]; lv++) e.push(forkUpgrade[`${curve}_${lv + 1}`].NeedExp)
+    arcExp[curve] = e
+  }
+  const quality = String(row.ItemQuality ?? '').split('_').pop()
+  const icon = row.ItemIcon?.AssetPathName ?? ''
+  arcs[id] = { name, rank: RANK[quality] ?? 'B', group: String(el.ApplyGroupType ?? '').split('_').pop(), curve, asc: pack, icon }
+}
+
+const ARC_EXP_ITEMS = { WeaponUpMaterial_lv1: 500, WeaponUpMaterial_lv2: 2500, WeaponUpMaterial_lv3: 10000 }
+Object.keys(ARC_EXP_ITEMS).forEach(useItem)
 
 // exp[L] = EXP to go from level L to L+1 (row L+1 in the game's table).
 const exp = [0]
@@ -145,12 +180,34 @@ for (const [id, item] of used) {
   item.icon = true
 }
 
+for (const [id, arc] of Object.entries(arcs)) {
+  const file = `public/mat-icons/${id.toLowerCase()}.webp`
+  const src = arc.icon.startsWith('/Game/UI/UI_Icon/') ? 'UI_Icon/' + arc.icon.slice('/Game/UI/UI_Icon/'.length).split('.')[0] + '.png' : ''
+  delete arc.icon
+  if (existsSync(file)) {
+    arc.icon = true
+    continue
+  }
+  if (!src) continue
+  const res = await fetch(RAW + src)
+  if (!res.ok) {
+    console.warn(`no icon for arc ${id}: ${src}`)
+    continue
+  }
+  const img = await sharp(Buffer.from(await res.arrayBuffer())).resize(96, 96, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).webp({ quality: 85 }).toBuffer()
+  await writeFile(file, img)
+  arc.icon = true
+}
+
 const out = {
   source: `Waifus-Grace/NTE_Assets@${ref}`,
   items: Object.fromEntries([...used].sort(([a], [b]) => (a < b ? -1 : 1))),
   exp,
   expItems: EXP_ITEMS,
   chars,
+  arcs: Object.fromEntries(Object.entries(arcs).sort(([, a], [, b]) => (a.rank !== b.rank ? (a.rank < b.rank ? 1 : -1) : a.name.localeCompare(b.name)))),
+  arcExp,
+  arcExpItems: ARC_EXP_ITEMS,
 }
 await writeFile(new URL('../src/data/materials.json', import.meta.url), JSON.stringify(out) + '\n')
-console.log(`materials.json: ${Object.keys(chars).length} characters, ${used.size} items`)
+console.log(`materials.json: ${Object.keys(chars).length} characters, ${Object.keys(arcs).length} arcs, ${used.size} items`)

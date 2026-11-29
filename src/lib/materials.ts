@@ -7,7 +7,17 @@ import type { MaterialGoal } from './types'
  * combat abilities, and the level EXP curve.
  */
 type Cost = [item: string, count: number][]
+interface ArcData {
+  name: string
+  rank: 'S' | 'A' | 'B'
+  /** Which character group can use it (matches CharData.group). */
+  group: string
+  curve: string
+  asc: { stage: number; cap: number; cost: Cost }[]
+  icon?: boolean
+}
 interface CharData {
+  group: string
   /** asc[s]: breakthrough to stage s, raising the level cap to `cap`. asc[0] is the starting cap. */
   asc: { stage: number; cap: number; cost: Cost }[]
   /** levels[i]: going from ability level i+1 to i+2, and the ascension stage it needs. */
@@ -18,6 +28,9 @@ interface Data {
   exp: number[]
   expItems: Record<string, number>
   chars: Record<string, CharData>
+  arcs: Record<string, ArcData>
+  arcExp: Record<string, number[]>
+  arcExpItems: Record<string, number>
 }
 const D = data as unknown as Data
 
@@ -27,6 +40,7 @@ export const MAX_STAGE = 6
 /** Level-up costs one Beetle Coin per 4 EXP (matches the in-game totals). */
 const EXP_PER_COIN = 4
 export const EXP = 'exp'
+export const ARC_EXP = 'arcexp'
 export const GOLD = 'gold'
 
 export function plannable(id: string) {
@@ -35,14 +49,38 @@ export function plannable(id: string) {
 export const PLANNABLE = Object.keys(D.chars)
 
 export function itemInfo(id: string): { name: string; quality: number; icon?: boolean } {
-  if (id === EXP) return { name: 'EXP', quality: 4, icon: true }
+  if (id === EXP) return D.items.CharacterUpMaterial_lv3
+  if (id === ARC_EXP) return D.items.WeaponUpMaterial_lv3
   return D.items[id] ?? { name: id, quality: 1 }
 }
 
-/** The item's picture; EXP borrows the Elite Hunter Guide. */
+/** The item's picture; EXP shows the top EXP book it is counted in. */
 export function iconUrl(id: string) {
-  const file = id === EXP ? 'characterupmaterial_lv3' : id.toLowerCase()
+  const file = id === EXP ? 'characterupmaterial_lv3' : id === ARC_EXP ? 'weaponupmaterial_lv3' : id.toLowerCase()
   return itemInfo(id).icon ? `${import.meta.env.BASE_URL}mat-icons/${file}.webp` : null
+}
+
+/* ---------------- Arcs ---------------- */
+
+export const ARCS = Object.keys(D.arcs)
+export function arcInfo(id: string) {
+  return D.arcs[id]
+}
+export function arcIconUrl(id: string) {
+  return D.arcs[id]?.icon ? `${import.meta.env.BASE_URL}mat-icons/${id.toLowerCase()}.webp` : null
+}
+/** Arcs this character can equip, best rank first. */
+export function arcsFor(char: string) {
+  const group = D.chars[char]?.group
+  return ARCS.filter((id) => D.arcs[id].group === group)
+}
+export function arcCaps(id: string) {
+  return D.arcs[id]?.asc.map((s) => s.cap) ?? [20, 30, 40, 50, 60, 70, 80]
+}
+export function arcStageFor(id: string, level: number) {
+  const c = arcCaps(id)
+  const i = c.findIndex((cap) => cap >= level)
+  return i < 0 ? c.length - 1 : i
 }
 
 /** The level cap at each ascension stage: [20, 30, …, 80]. */
@@ -99,6 +137,18 @@ export function goalCost(g: Goal): Map<string, number> {
   g.abilities.forEach(([from, to], i) => {
     for (let lv = from; lv < to; lv++) add(out, c.abilities[i]?.levels[lv - 1]?.cost ?? [])
   })
+  const arc = g.arc && D.arcs[g.arc.id]
+  if (g.arc && arc) {
+    const caps = arc.asc.map((s) => s.cap)
+    const stage = Math.max(g.arc.stage, arcStageFor(g.arc.id, Math.max(g.arc.target, g.arc.level)))
+    const curve = D.arcExp[arc.curve] ?? []
+    let aexp = 0
+    // Ascending to a stage means first reaching the previous cap.
+    const to = Math.max(g.arc.target, stage > 0 ? caps[stage - 1] : 1)
+    for (let lv = Math.max(1, g.arc.level); lv < to; lv++) aexp += curve[lv] ?? 0
+    if (aexp) out.set(ARC_EXP, (out.get(ARC_EXP) ?? 0) + aexp)
+    for (let s = g.arc.stage + 1; s <= stage; s++) add(out, arc.asc[s]?.cost ?? [])
+  }
   return out
 }
 
@@ -108,28 +158,42 @@ export function totalCost(goals: Goal[]): Map<string, number> {
   return out
 }
 
-/** EXP the Hunter Guides in the inventory are worth. */
-export function expFromGuides(have: Record<string, number>) {
-  return Object.entries(D.expItems).reduce((sum, [id, exp]) => sum + (have[id] ?? 0) * exp, 0)
+/** The books each kind of EXP is collected in, biggest first. */
+export const EXP_BOOKS: Record<string, { id: string; exp: number }[]> = {
+  [EXP]: Object.entries(D.expItems)
+    .sort((a, b) => b[1] - a[1])
+    .map(([id, exp]) => ({ id, exp })),
+  [ARC_EXP]: Object.entries(D.arcExpItems)
+    .sort((a, b) => b[1] - a[1])
+    .map(([id, exp]) => ({ id, exp })),
 }
-export const EXP_ITEMS = Object.entries(D.expItems)
-  .sort((a, b) => b[1] - a[1])
-  .map(([id, exp]) => ({ id, exp }))
+export const EXP_ITEMS = EXP_BOOKS[EXP]
+export const isExp = (id: string) => id === EXP || id === ARC_EXP
 
-export type Group = 'base' | 'boss' | 'monster' | 'book' | 'weekly' | 'other'
+/** EXP the books in the inventory are worth. */
+export function expFromBooks(kind: string, have: Record<string, number>) {
+  return (EXP_BOOKS[kind] ?? []).reduce((sum, b) => sum + (have[b.id] ?? 0) * b.exp, 0)
+}
+export const expFromGuides = (have: Record<string, number>) => expFromBooks(EXP, have)
+
+export type Group = 'base' | 'boss' | 'monster' | 'book' | 'arc' | 'weekly' | 'other'
 export function groupOf(id: string): Group {
-  if (id === GOLD || id === EXP) return 'base'
+  if (id === GOLD || isExp(id)) return 'base'
+  if (id.startsWith('WeaponBreakMaterial')) return 'arc'
   if (id.startsWith('Worldboss_material')) return 'boss'
   if (id.startsWith('OrdinaryMonMaterial')) return 'monster'
   if (id.startsWith('SkillUpMaterial')) return 'book'
   if (id.startsWith('weeklycloneboss')) return 'weekly'
   return 'other'
 }
-const GROUP_ORDER: Group[] = ['base', 'boss', 'monster', 'book', 'weekly', 'other']
+export const GROUP_ORDER: Group[] = ['base', 'boss', 'monster', 'book', 'arc', 'weekly', 'other']
+
+const BASE_ORDER = [EXP, ARC_EXP, GOLD]
+const rankInBase = (id: string) => (BASE_ORDER.includes(id) ? BASE_ORDER.indexOf(id) : BASE_ORDER.length)
 
 /** Stable display order: by group, then material family, then tier. */
 export function sortItems(ids: string[]) {
-  return [...ids].sort((a, b) => GROUP_ORDER.indexOf(groupOf(a)) - GROUP_ORDER.indexOf(groupOf(b)) || (a === EXP ? -1 : b === EXP ? 1 : a.localeCompare(b)))
+  return [...ids].sort((a, b) => GROUP_ORDER.indexOf(groupOf(a)) - GROUP_ORDER.indexOf(groupOf(b)) || (rankInBase(a) - rankInBase(b) || a.localeCompare(b)))
 }
 
 /** Ability kind from the game's key: basic attack, skill, ultimate, support (QTE). */
@@ -147,7 +211,7 @@ export function abilityKind(char: string, i: number): 'basic' | 'skill' | 'ultim
  */
 export function allocate(goals: Goal[], have: Record<string, number>): Map<string, [number, number]>[] {
   const pool = new Map<string, number>()
-  const avail = (id: string) => pool.get(id) ?? (id === EXP ? expFromGuides(have) : (have[id] ?? 0))
+  const avail = (id: string) => pool.get(id) ?? (isExp(id) ? expFromBooks(id, have) : (have[id] ?? 0))
   return goals.map((g) => {
     const out = new Map<string, [number, number]>()
     for (const [id, need] of goalCost(g)) {

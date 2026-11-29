@@ -5,12 +5,21 @@ import { useI18n } from '../lib/i18n'
 import {
   abilityKind,
   allocate,
+  ARC_EXP,
+  arcCaps,
+  arcIconUrl,
+  arcInfo,
+  arcsFor,
+  arcStageFor,
+  ARCS,
   caps,
   effectiveTarget,
   EXP,
-  EXP_ITEMS,
-  expFromGuides,
+  EXP_BOOKS,
+  expFromBooks,
+  GROUP_ORDER,
   groupOf,
+  isExp,
   iconUrl,
   itemInfo,
   MAX_ABILITY,
@@ -69,12 +78,23 @@ const TEXT = {
     charDone: 'Готово',
     ready: (p: number) => `зібрано ${p}%`,
     shareNote: 'Інвентар ділиться по черзі: спершу все йде першому персонажу в списку, залишок — наступному. Кількість, яка у вас є, вводьте у вигляді «За типом».',
-    groups: { base: 'Монети й досвід', boss: 'Матеріали з босів', monster: 'Матеріали з аномалій', book: 'Книги навичок', weekly: 'Щотижневі боси', other: 'Інше' } as Record<Group, string>,
-    expName: 'Досвід персонажа',
-    expLeft: (n: string) => `≈ ${n} Elite Hunter Guide`,
-    guideHint: 'Вкажіть, скільки маєте Hunter Guide: досвід порахується сам.',
+    groups: { base: 'Монети й досвід', boss: 'Матеріали з босів', monster: 'Матеріали з аномалій', book: 'Книги навичок', arc: 'Матеріали для арків', weekly: 'Щотижневі боси', other: 'Інше' } as Record<Group, string>,
+    expFor: { [EXP]: 'для рівнів персонажа', [ARC_EXP]: 'для рівнів арків' } as Record<string, string>,
+    inBooks: (book: string) => `рахуємо в ${book}; менші книги теж зараховуються`,
+    expAmount: (n: string) => `${n} досвіду`,
+    guideHint: 'Вкажіть, скільки маєте: сайт сам перерахує їх у Elite Hunter Guide і Chaotic Dye.',
+    booksTitle: 'Книги досвіду в інвентарі',
+    arc: 'Арк',
+    noArc: 'Без арку',
+    pickArc: 'Вибрати арк',
+    changeArc: 'Інший арк',
+    removeArc: 'Прибрати арк',
+    arcPick: 'Який арк прокачуємо?',
+    fits: 'Підходять цьому персонажу',
+    otherArcs: 'Інші арки',
+    arcLine: (name: string, a: number, b: number) => (a === b ? `${name}, рів. ${a}` : `${name}, рів. ${a} → ${b}`),
     haveLabel: (name: string) => `Скільки є: ${name}`,
-    note: 'Монети за рівні персонажа рахуються приблизно: 1 Beetle Coin за 4 одиниці досвіду. Арки поки не враховуються. Назви матеріалів англійські, як у грі.',
+    note: 'Монети за рівні персонажа рахуються приблизно: 1 Beetle Coin за 4 одиниці досвіду. Монети за рівні арків поки не рахуються. Назви матеріалів англійські, як у грі.',
   },
   en: {
     title: 'Materials',
@@ -117,12 +137,23 @@ const TEXT = {
     charDone: 'Ready',
     ready: (p: number) => `${p}% collected`,
     shareNote: 'The inventory is shared in order: the first character in the list gets everything first, the rest goes to the next one. Enter what you have in the “By type” view.',
-    groups: { base: 'Coins and EXP', boss: 'Boss materials', monster: 'Anomaly drops', book: 'Skill books', weekly: 'Weekly bosses', other: 'Other' } as Record<Group, string>,
-    expName: 'Character EXP',
-    expLeft: (n: string) => `≈ ${n} Elite Hunter Guide`,
-    guideHint: 'Enter how many Hunter Guides you have: EXP is counted for you.',
+    groups: { base: 'Coins and EXP', boss: 'Boss materials', monster: 'Anomaly drops', book: 'Skill books', arc: 'Arc materials', weekly: 'Weekly bosses', other: 'Other' } as Record<Group, string>,
+    expFor: { [EXP]: 'for character levels', [ARC_EXP]: 'for Arc levels' } as Record<string, string>,
+    inBooks: (book: string) => `counted in ${book}; smaller books count too`,
+    expAmount: (n: string) => `${n} EXP`,
+    guideHint: 'Enter how many you have: the site converts them into Elite Hunter Guides and Chaotic Dyes.',
+    booksTitle: 'EXP books in your inventory',
+    arc: 'Arc',
+    noArc: 'No Arc',
+    pickArc: 'Pick an Arc',
+    changeArc: 'Another Arc',
+    removeArc: 'Remove Arc',
+    arcPick: 'Which Arc are we levelling?',
+    fits: 'Suits this character',
+    otherArcs: 'Other Arcs',
+    arcLine: (name: string, a: number, b: number) => (a === b ? `${name}, Lv. ${a}` : `${name}, Lv. ${a} → ${b}`),
     haveLabel: (name: string) => `How many you have: ${name}`,
-    note: 'Coins for character levels are approximate: 1 Beetle Coin per 4 EXP. Arcs aren’t counted yet.',
+    note: 'Coins for character levels are approximate: 1 Beetle Coin per 4 EXP. Coins for Arc levels aren’t counted yet.',
   },
 }
 type X = (typeof TEXT)['uk']
@@ -201,12 +232,13 @@ export function MaterialsPage() {
   }
   const close = () => dialog.current?.close()
 
-  const guideExp = expFromGuides(have)
-  const haveOf = (id: string) => (id === EXP ? guideExp : (have[id] ?? 0))
+  const haveOf = (id: string) => (isExp(id) ? expFromBooks(id, have) : (have[id] ?? 0))
   const leftOf = (id: string) => Math.max(0, (need.get(id) ?? 0) - haveOf(id))
   const ids = sortItems([...need.keys()]).filter((id) => !onlyLeft || leftOf(id) > 0)
   const allDone = need.size > 0 && [...need.keys()].every((id) => leftOf(id) === 0)
-  const nameOfItem = (id: string) => (id === EXP ? x.expName : itemInfo(id).name)
+  const nameOfItem = (id: string) => itemInfo(id).name
+  /** EXP is shown as a count of the biggest EXP book (Elite Hunter Guide, Chaotic Dye). */
+  const books = (id: string, n: number) => (isExp(id) ? Math.ceil(n / EXP_BOOKS[id][0].exp) : n)
 
   const haveInput = (id: string, name: string) => (
     <input
@@ -229,21 +261,24 @@ export function MaterialsPage() {
   const tile = (id: string, entry?: [number, number]) => {
     const name = nameOfItem(id)
     const [n, left] = entry ?? [need.get(id) ?? 0, leftOf(id)]
+    const exp = isExp(id)
     return (
-      <li key={id} className={'mat-tile' + (left === 0 ? ' is-done' : '')}>
+      <li key={id} className={'mat-tile' + (left === 0 ? ' is-done' : '') + (exp ? ' mat-tile--exp' : '')}>
         <MatIcon id={id} />
-        <span className="mat-tile-name">{name}</span>
-        <span className="mat-tile-left" title={left ? fmtNum(left) : undefined}>
-          {left === 0 ? '✓' : short(left)}
-          {id === EXP && left > 0 && <small>{x.expLeft(fmtNum(Math.ceil(left / EXP_ITEMS[0].exp)))}</small>}
+        <span className="mat-tile-title">
+          <span className="mat-tile-name">{name}</span>
+          {exp && <small className="muted">{x.expFor[id]}</small>}
         </span>
-        <span className="mat-tile-need muted" title={fmtNum(n)}>
-          {x.needOf(short(n))}
+        <span className="mat-tile-left" title={left ? (exp ? x.expAmount(fmtNum(left)) : fmtNum(left)) : undefined}>
+          {left === 0 ? '✓' : short(books(id, left))}
+        </span>
+        <span className="mat-tile-need muted" title={exp ? x.expAmount(fmtNum(n)) : fmtNum(n)}>
+          {x.needOf(short(books(id, n)))}
         </span>
         {!entry &&
-          (id === EXP ? (
+          (exp ? (
             <span className="mat-tile-have muted">
-              {x.have}: {short(guideExp)}
+              {x.have}: {fmtNum(Math.floor(haveOf(id) / EXP_BOOKS[id][0].exp))}
             </span>
           ) : (
             <label className="mat-tile-have">
@@ -255,8 +290,9 @@ export function MaterialsPage() {
     )
   }
 
+  /** Inputs for every EXP book of the kinds in use, so smaller books count too. */
   const guideTiles = () =>
-    EXP_ITEMS.map((g) => {
+    [EXP, ARC_EXP].filter((k) => need.has(k)).flatMap((k) => EXP_BOOKS[k]).map((g) => {
       const name = itemInfo(g.id).name
       return (
         <li key={g.id} className="mat-tile mat-tile--guide">
@@ -288,6 +324,7 @@ export function MaterialsPage() {
                 <strong>{nameOf(g.char)}</strong>
                 <span>{x.lv(g.level, t.level)}</span>
                 <span>{x.ab(from, to)}</span>
+                {g.arc && arcInfo(g.arc.id) && <span>{x.arcLine(arcInfo(g.arc.id).name, g.arc.level, Math.max(g.arc.level, g.arc.target))}</span>}
                 {t.raised && <span className="muted small">{x.raised(t.level)}</span>}
               </div>
               <div className="goal-actions">
@@ -350,18 +387,21 @@ export function MaterialsPage() {
 
           {prefs.view === 'tiles' &&
             prefs.by === 'type' &&
-            (['base', 'boss', 'monster', 'book', 'weekly', 'other'] as Group[]).map((group) => {
+            GROUP_ORDER.map((group) => {
               const inGroup = ids.filter((id) => groupOf(id) === group)
-              const withGuides = group === 'base' && need.has(EXP) && !onlyLeft
+              const withGuides = group === 'base' && (need.has(EXP) || need.has(ARC_EXP)) && !onlyLeft
               if (!inGroup.length && !withGuides) return null
               return (
                 <div key={group} className="mat-group-block">
                   <h3 className="mat-group-title">{x.groups[group]}</h3>
-                  <ul className="mat-tiles">
-                    {inGroup.map((id) => tile(id))}
-                    {withGuides && guideTiles()}
-                  </ul>
-                  {withGuides && <p className="muted small">{x.guideHint}</p>}
+                  <ul className="mat-tiles">{inGroup.map((id) => tile(id))}</ul>
+                  {withGuides && (
+                    <>
+                      <h4 className="mat-sub-title">{x.booksTitle}</h4>
+                      <p className="muted small">{x.guideHint}</p>
+                      <ul className="mat-tiles">{guideTiles()}</ul>
+                    </>
+                  )}
                 </div>
               )
             })}
@@ -388,7 +428,7 @@ export function MaterialsPage() {
             </>
           )}
 
-          {prefs.view === 'list' && <MatTable ids={ids} need={need} leftOf={leftOf} guideExp={guideExp} haveInput={haveInput} nameOfItem={nameOfItem} x={x} />}
+          {prefs.view === 'list' && <MatTable ids={ids} need={need} leftOf={leftOf} haveOf={haveOf} haveInput={haveInput} nameOfItem={nameOfItem} x={x} />}
 
           <p className="muted small mat-note">{x.note}</p>
         </section>
@@ -450,7 +490,7 @@ function MatTable({
   ids,
   need,
   leftOf,
-  guideExp,
+  haveOf,
   haveInput,
   nameOfItem,
   x,
@@ -458,12 +498,13 @@ function MatTable({
   ids: string[]
   need: Map<string, number>
   leftOf: (id: string) => number
-  guideExp: number
+  haveOf: (id: string) => number
   haveInput: (id: string, name: string) => React.ReactNode
   nameOfItem: (id: string) => string
   x: X
 }) {
   const { fmtNum } = useI18n()
+  const books = (id: string, n: number) => (isExp(id) ? Math.ceil(n / EXP_BOOKS[id][0].exp) : n)
   return (
     <table className="mat-table">
       <thead>
@@ -480,6 +521,7 @@ function MatTable({
           const head = i === 0 || groupOf(ids[i - 1]) !== group
           const left = leftOf(id)
           const name = nameOfItem(id)
+          const exp = isExp(id)
           return (
             <Fragment key={id}>
               {head && (
@@ -493,18 +535,22 @@ function MatTable({
                 <th scope="row">
                   <span className="mat-row-name">
                     <MatIcon id={id} size={32} />
-                    {name}
+                    <span>
+                      {name}
+                      {exp && <span className="muted small"> · {x.expFor[id]}</span>}
+                    </span>
                   </span>
                 </th>
-                <td data-label={x.need}>{fmtNum(need.get(id) ?? 0)}</td>
-                <td data-label={x.have}>{id === EXP ? <span className="muted">{fmtNum(guideExp)}</span> : haveInput(id, name)}</td>
-                <td className="mat-left" data-label={x.left}>
-                  {left === 0 ? '✓' : fmtNum(left)}
-                  {id === EXP && left > 0 && <span className="muted small"> {x.expLeft(fmtNum(Math.ceil(left / EXP_ITEMS[0].exp)))}</span>}
+                <td data-label={x.need} title={exp ? x.expAmount(fmtNum(need.get(id) ?? 0)) : undefined}>
+                  {fmtNum(books(id, need.get(id) ?? 0))}
+                </td>
+                <td data-label={x.have}>{exp ? <span className="muted">{fmtNum(Math.floor(haveOf(id) / EXP_BOOKS[id][0].exp))}</span> : haveInput(id, name)}</td>
+                <td className="mat-left" data-label={x.left} title={exp && left ? x.expAmount(fmtNum(left)) : undefined}>
+                  {left === 0 ? '✓' : fmtNum(books(id, left))}
                 </td>
               </tr>
-              {id === EXP &&
-                EXP_ITEMS.map((g) => (
+              {exp &&
+                EXP_BOOKS[id].map((g) => (
                   <tr key={g.id} className="mat-sub">
                     <th scope="row">
                       <span className="mat-row-name">
@@ -559,6 +605,62 @@ function GoalEditor({
     onChange({ ...goal, abilities })
   }
   const levels = Array.from({ length: MAX_ABILITY }, (_, i) => i + 1)
+  const [pickingArc, setPickingArc] = useState(false)
+  const arc = goal.arc && arcInfo(goal.arc.id) ? goal.arc : undefined
+  const arcAtCap = !!arc && arcCaps(arc.id).slice(0, -1).includes(arc.level)
+  const setArc = (patch: Partial<NonNullable<Goal['arc']>>) => {
+    if (!arc) return
+    const next = { ...arc, ...patch }
+    next.level = clamp(next.level, 1, MAX_LEVEL)
+    next.target = clamp(next.target, next.level, MAX_LEVEL)
+    if (patch.level !== undefined) next.stage = arcStageFor(arc.id, next.level)
+    onChange({ ...goal, arc: next })
+  }
+
+  if (pickingArc) {
+    const fits = arcsFor(goal.char)
+    const rest = ARCS.filter((id) => !fits.includes(id))
+    return (
+      <div className="modal-body">
+        <button type="button" className="link-back" onClick={() => setPickingArc(false)}>
+          ← {name}
+        </button>
+        <h2 id="goal-title">{x.arcPick}</h2>
+        {[
+          { label: x.fits, ids: fits },
+          { label: x.otherArcs, ids: rest },
+        ].map(
+          (part) =>
+            part.ids.length > 0 && (
+              <div key={part.label}>
+                <p className="muted small">{part.label}</p>
+                <div className="pick-grid">
+                  {part.ids.map((id) => {
+                    const a = arcInfo(id)
+                    const src = arcIconUrl(id)
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        className={'pick pick--arc rank-' + a.rank.toLowerCase()}
+                        aria-pressed={goal.arc?.id === id}
+                        onClick={() => {
+                          onChange({ ...goal, arc: { id, level: 1, stage: 0, target: MAX_LEVEL } })
+                          setPickingArc(false)
+                        }}
+                      >
+                        <span className="pick-arc-icon">{src && <img src={src} alt="" width={56} height={56} loading="lazy" />}</span>
+                        <span>{a.name}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            ),
+        )}
+      </div>
+    )
+  }
 
   return (
     <form
@@ -624,10 +726,49 @@ function GoalEditor({
         })}
       </fieldset>
 
+      <fieldset>
+        <legend>{x.arc}</legend>
+        {arc ? (
+          <>
+            <div className="goal-arc">
+              <span className={'pick-arc-icon rank-' + arcInfo(arc.id).rank.toLowerCase()}>{arcIconUrl(arc.id) && <img src={arcIconUrl(arc.id)!} alt="" width={44} height={44} />}</span>
+              <strong>{arcInfo(arc.id).name}</strong>
+              <button type="button" className="btn btn--ghost btn--sm" onClick={() => setPickingArc(true)}>
+                {x.changeArc}
+              </button>
+              <button type="button" className="btn btn--ghost btn--sm" onClick={() => onChange({ ...goal, arc: undefined })}>
+                {x.removeArc}
+              </button>
+            </div>
+            <div className="goal-row">
+              <label>
+                <span className="muted small">{x.now}</span>
+                <input type="number" min={1} max={MAX_LEVEL} value={arc.level} onChange={(e) => setArc({ level: Number(e.target.value) })} />
+              </label>
+              <span aria-hidden="true">→</span>
+              <label>
+                <span className="muted small">{x.goal}</span>
+                <input type="number" min={arc.level} max={MAX_LEVEL} value={arc.target} onChange={(e) => setArc({ target: Number(e.target.value) })} />
+              </label>
+            </div>
+            {arcAtCap && (
+              <label className="check">
+                <input type="checkbox" checked={arc.stage > arcStageFor(arc.id, arc.level)} onChange={(e) => setArc({ stage: arcStageFor(arc.id, arc.level) + (e.target.checked ? 1 : 0) })} />
+                {x.ascended}
+              </label>
+            )}
+          </>
+        ) : (
+          <button type="button" className="goal-add goal-add--sm" onClick={() => setPickingArc(true)}>
+            <span aria-hidden="true">+</span> {x.pickArc}
+          </button>
+        )}
+      </fieldset>
+
       {t.raised && <p className="muted small">{x.raised(t.level)}</p>}
 
       <div className="modal-actions">
-        <button type="button" className="btn btn--ghost" onClick={() => onChange({ ...goal, target: MAX_LEVEL, abilities: goal.abilities.map(([f]) => [f, MAX_ABILITY] as [number, number]) })}>
+        <button type="button" className="btn btn--ghost" onClick={() => onChange({ ...goal, target: MAX_LEVEL, abilities: goal.abilities.map(([f]) => [f, MAX_ABILITY] as [number, number]), arc: goal.arc && { ...goal.arc, target: MAX_LEVEL } })}>
           {x.allMax}
         </button>
         <span className="spacer" />
