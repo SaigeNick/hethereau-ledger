@@ -14,7 +14,7 @@ interface CharData {
   abilities: { key: string; levels: { stage: number; cost: Cost }[] }[]
 }
 interface Data {
-  items: Record<string, { name: string; quality: number }>
+  items: Record<string, { name: string; quality: number; icon?: boolean }>
   exp: number[]
   expItems: Record<string, number>
   chars: Record<string, CharData>
@@ -34,9 +34,15 @@ export function plannable(id: string) {
 }
 export const PLANNABLE = Object.keys(D.chars)
 
-export function itemInfo(id: string) {
-  if (id === EXP) return { name: 'EXP', quality: 3 }
+export function itemInfo(id: string): { name: string; quality: number; icon?: boolean } {
+  if (id === EXP) return { name: 'EXP', quality: 4, icon: true }
   return D.items[id] ?? { name: id, quality: 1 }
+}
+
+/** The item's picture; EXP borrows the Elite Hunter Guide. */
+export function iconUrl(id: string) {
+  const file = id === EXP ? 'characterupmaterial_lv3' : id.toLowerCase()
+  return itemInfo(id).icon ? `${import.meta.env.BASE_URL}mat-icons/${file}.webp` : null
 }
 
 /** The level cap at each ascension stage: [20, 30, …, 80]. */
@@ -133,4 +139,23 @@ export function abilityKind(char: string, i: number): 'basic' | 'skill' | 'ultim
   if (/Ultra|Ultimate/i.test(key)) return 'ultimate'
   if (/QTE|Support/i.test(key)) return 'qte'
   return (['basic', 'skill', 'ultimate', 'qte'] as const)[i] ?? 'skill'
+}
+
+/**
+ * Splits the inventory between goals in order: the first character gets
+ * first claim on every item. Returns, per goal, item → [need, left].
+ */
+export function allocate(goals: Goal[], have: Record<string, number>): Map<string, [number, number]>[] {
+  const pool = new Map<string, number>()
+  const avail = (id: string) => pool.get(id) ?? (id === EXP ? expFromGuides(have) : (have[id] ?? 0))
+  return goals.map((g) => {
+    const out = new Map<string, [number, number]>()
+    for (const [id, need] of goalCost(g)) {
+      const a = avail(id)
+      const used = Math.min(a, need)
+      pool.set(id, a - used)
+      out.set(id, [need, need - used])
+    }
+    return out
+  })
 }

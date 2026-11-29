@@ -34,7 +34,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
-        globIgnores: ['portraits/**', 'achievements/**'],
+        globIgnores: ['portraits/**', 'achievements/**', 'mat-icons/**'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         navigateFallback: 'index.html',
         // Server routes must always reach the network.
@@ -45,7 +45,7 @@ export default defineConfig({
         clientsClaim: true,
         runtimeCaching: [
           {
-            urlPattern: ({ url, sameOrigin }) => sameOrigin && (url.pathname.startsWith('/portraits/') || url.pathname.startsWith('/achievements/')),
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && (url.pathname.startsWith('/portraits/') || url.pathname.startsWith('/achievements/') || url.pathname.startsWith('/mat-icons/')),
             handler: 'CacheFirst',
             options: { cacheName: 'images', expiration: { maxEntries: 800, maxAgeSeconds: 60 * 60 * 24 * 60 } },
           },

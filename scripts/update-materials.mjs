@@ -5,7 +5,9 @@
 //
 //   node scripts/update-materials.mjs [--ref main]
 
-import { readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import sharp from 'sharp'
 
 const args = process.argv.slice(2)
 const ref = args.includes('--ref') ? args[args.indexOf('--ref') + 1] : 'main'
@@ -41,7 +43,8 @@ function useItem(id) {
   const row = items[id] ?? capital[id] ?? capital[id[0].toUpperCase() + id.slice(1)]
   if (!row) throw new Error(`Unknown item ${id}`)
   const quality = QUALITY[String(row.ItemQuality ?? '').split('_').pop()] ?? 1
-  used.set(id, { name: nameOf(row.ItemName) || id, quality })
+  const icon = row.ItemIconBig?.AssetPathName || row.ItemIcon?.AssetPathName || ''
+  used.set(id, { name: nameOf(row.ItemName) || id, quality, icon })
 }
 
 /** "A:5,B:2" -> [["A",5],["B",2]] */
@@ -120,6 +123,27 @@ for (let lv = 1; lv < 80; lv++) exp.push(upgrade[`character_Upgrade_${lv + 1}`].
 
 const EXP_ITEMS = { CharacterUpMaterial_lv1: 1000, CharacterUpMaterial_lv2: 5000, CharacterUpMaterial_lv3: 20000 }
 Object.keys(EXP_ITEMS).forEach(useItem)
+
+// Icons: the game's own item pictures, as small webp files in public/mat-icons.
+await mkdir('public/mat-icons', { recursive: true })
+for (const [id, item] of used) {
+  const file = `public/mat-icons/${id.toLowerCase()}.webp`
+  const src = item.icon.startsWith('/Game/UI/UI_Icon/') ? 'UI_Icon/' + item.icon.slice('/Game/UI/UI_Icon/'.length).split('.')[0] + '.png' : ''
+  delete item.icon
+  if (existsSync(file)) {
+    item.icon = true
+    continue
+  }
+  if (!src) continue
+  const res = await fetch(RAW + src)
+  if (!res.ok) {
+    console.warn(`no icon for ${id}: ${src}`)
+    continue
+  }
+  const img = await sharp(Buffer.from(await res.arrayBuffer())).resize(96, 96, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).webp({ quality: 85 }).toBuffer()
+  await writeFile(file, img)
+  item.icon = true
+}
 
 const out = {
   source: `Waifus-Grace/NTE_Assets@${ref}`,

@@ -3589,29 +3589,182 @@ h2.spaced {
   color: var(--teal);
 }
 .mat-sub th[scope='row'] {
-  padding-left: 30px;
+  padding-left: 26px;
   color: var(--muted);
 }
-.mat-dot {
-  display: inline-block;
-  width: 9px;
-  height: 9px;
-  margin-right: 10px;
-  border-radius: 2px;
-  transform: rotate(45deg);
+.mat-icon {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border-radius: 10px;
+  overflow: hidden;
+  background: linear-gradient(160deg, #2a3058, #1c2142);
+}
+.mat-icon::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 3px;
   background: var(--rank-b);
 }
-.mat-dot.q2 {
+.mat-icon img {
+  position: relative;
+  width: 88%;
+  height: 88%;
+  object-fit: contain;
+}
+.mat-icon.q2 {
+  background: linear-gradient(160deg, #24484a, #1c2a35);
+}
+.mat-icon.q2::after {
   background: #6fd08c;
 }
-.mat-dot.q3 {
+.mat-icon.q3 {
+  background: linear-gradient(160deg, #23406b, #1c2442);
+}
+.mat-icon.q3::after {
   background: #5aa9ff;
 }
-.mat-dot.q4 {
+.mat-icon.q4 {
+  background: linear-gradient(160deg, #3d2f6e, #1f1d45);
+}
+.mat-icon.q4::after {
   background: var(--violet);
 }
-.mat-dot.q5 {
+.mat-icon.q5 {
+  background: linear-gradient(160deg, #5a3d22, #2a1f2c);
+}
+.mat-icon.q5::after {
   background: var(--sodium);
+}
+.mat-row-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.mat-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mat-group-block {
+  margin-bottom: 26px;
+}
+.mat-group-title {
+  margin: 0 0 12px;
+  font: 500 0.9rem var(--body);
+  color: var(--muted);
+}
+.mat-tiles {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: 10px;
+}
+.mat-tile {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas:
+    'icon name'
+    'left left'
+    'need need'
+    'have have';
+  column-gap: 12px;
+  row-gap: 2px;
+  align-items: center;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--night-2);
+}
+.mat-tile .mat-icon {
+  grid-area: icon;
+}
+.mat-tile-name {
+  grid-area: name;
+  align-self: center;
+  font-size: 0.85rem;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.mat-tile-left {
+  grid-area: left;
+  margin-top: 10px;
+  font: 700 1.3rem var(--display);
+  color: var(--sodium);
+  font-variant-numeric: tabular-nums;
+}
+.mat-tile-left small {
+  display: block;
+  font: 500 0.72rem var(--body);
+  color: var(--muted);
+}
+.mat-tile-need {
+  grid-area: need;
+  font-size: 0.8rem;
+}
+.mat-tile-have {
+  grid-area: have;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 0.8rem;
+}
+.mat-tile-have .mat-input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 8px;
+  font-size: 0.9rem;
+}
+.mat-tile.is-done {
+  border-color: rgba(79, 227, 210, 0.35);
+}
+.mat-tile.is-done .mat-tile-left {
+  color: var(--teal);
+}
+.mat-tile--guide {
+  grid-template-areas:
+    'icon name'
+    'need need'
+    'have have';
+}
+.mat-tile--guide .mat-tile-need {
+  margin-top: 10px;
+}
+.mat-char-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.mat-char-head h3 {
+  margin: 0;
+  flex: 1;
+}
+.mat-char-ready {
+  color: var(--teal);
+  font-weight: 600;
+}
+.link-back {
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: 0.9rem var(--body);
+  cursor: pointer;
+}
+.link-back:hover,
+.link-back:focus-visible {
+  color: var(--ink);
 }
 .mat-note {
   margin-top: 14px;
@@ -3665,7 +3818,25 @@ h2.spaced {
     display: block;
   }
   .mat-sub th[scope='row'] {
-    padding-left: 20px;
+    padding-left: 16px;
+  }
+  .mat-tiles {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+  }
+  .mat-tile {
+    padding: 10px;
+    column-gap: 10px;
+  }
+  .mat-tiles {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+  .mat-tile .mat-icon {
+    width: 40px !important;
+    height: 40px !important;
+  }
+  .mat-tile-left {
+    font-size: 1.1rem;
   }
   .mat-sub-need {
     visibility: hidden;

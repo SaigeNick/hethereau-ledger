@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { EXP, GOLD, effectiveTarget, goalCost, newGoal, stageFor, totalCost } from './materials'
+import { EXP, GOLD, allocate, effectiveTarget, goalCost, newGoal, stageFor, totalCost } from './materials'
 
 const IROI = '1075'
 
@@ -42,5 +42,14 @@ describe('materials planner', () => {
   it('adds goals together', () => {
     const one = goalCost(newGoal(IROI)).get(GOLD)!
     expect(totalCost([newGoal(IROI), newGoal(IROI)]).get(GOLD)).toBe(one * 2)
+  })
+})
+
+describe('sharing the inventory between goals', () => {
+  it('gives the first goal first claim', () => {
+    const [a, b] = [newGoal('1075'), newGoal('1075')]
+    const res = allocate([a, b], { Worldboss_material_03: 100 })
+    expect(res[0].get('Worldboss_material_03')).toEqual([86, 0])
+    expect(res[1].get('Worldboss_material_03')).toEqual([86, 72])
   })
 })
