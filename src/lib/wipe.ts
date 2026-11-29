@@ -5,8 +5,12 @@ import type { Profile, StoreState } from './types'
 
 const PREFIX = 'hethereau-ledger.'
 
-/** Takes a profile off the server: its share link and its anonymous stats. Never throws. */
-export async function forgetProfileOnline(p: Profile) {
+/**
+ * Takes a profile off the server: its share link and its anonymous stats.
+ * `others` are the profiles that stay; a copy of the same account among them keeps the stats.
+ * Never throws.
+ */
+export async function forgetProfileOnline(p: Profile, others: Profile[] = []) {
   if (p.share) {
     try {
       await deleteShare(p.share.id, p.share.token)
@@ -14,7 +18,7 @@ export async function forgetProfileOnline(p: Profile) {
       /* offline: the link stays until it is revoked again */
     }
   }
-  await withdraw([p])
+  await withdraw([p], others)
 }
 
 /**

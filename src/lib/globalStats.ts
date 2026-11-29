@@ -48,8 +48,17 @@ async function sha256(text: string) {
 
 const keyOf = (seed: string) => sha256('hl-stats-v1:' + seed)
 
-/** Deletes the numbers already sent for these profiles. Never throws. */
-export async function withdraw(profiles: Profile[]) {
+/**
+ * Deletes the numbers already sent for these profiles. Never throws.
+ * The key comes from the history itself, so a profile that `keep` still holds
+ * (a copy of the same account) keeps its entry on the server.
+ */
+export async function withdraw(profiles: Profile[], keep: Profile[] = []) {
+  const kept = new Set<string>()
+  for (const p of keep) {
+    const sum = summarize(p)
+    if (sum) kept.add(sum.seed)
+  }
   const sent: Record<string, string> = (() => {
     try {
       return JSON.parse(localStorage.getItem(SENT) ?? '{}')
@@ -60,7 +69,7 @@ export async function withdraw(profiles: Profile[]) {
   for (const p of profiles) {
     try {
       const sum = summarize(p)
-      if (!sum) continue
+      if (!sum || kept.has(sum.seed)) continue
       const key = await keyOf(sum.seed)
       const res = await fetch('/api/stats?key=' + key, { method: 'DELETE' })
       if (res.ok) delete sent[key]
@@ -86,7 +95,14 @@ export function summarize(profile: Profile) {
   return { seed: first.uid, pulls: s.totalPulls, pities: s.sDrops.map((d) => d.pity).slice(-200), region: normalizeRegion(profile.region) }
 }
 
-/** Sends this profile's numbers if they changed since the last send. Never throws. */
+/**
+ * The server copy can disappear without this browser knowing: it expires, or
+ * another device deletes a copy of the same account. So numbers are re-sent
+ * every few days even when nothing changed (one small write each time).
+ */
+const REFRESH_MS = 3 * 86_400_000
+
+/** Sends this profile's numbers if they changed or were last sent a while ago. Never throws. */
 export async function contribute(profile: Profile) {
   try {
     if (statsOptedOut()) return
@@ -95,14 +111,15 @@ export async function contribute(profile: Profile) {
     const key = await keyOf(sum.seed)
     const sig = `${key}:${sum.pulls}:${sum.pities.join(',')}:${sum.region ?? ''}`
     const sent: Record<string, string> = JSON.parse(localStorage.getItem(SENT) ?? '{}')
-    if (sent[key] === sig) return
+    const [lastSig, lastAt] = (sent[key] ?? '').split('@')
+    if (lastSig === sig && Date.now() - Number(lastAt || 0) < REFRESH_MS) return
     const res = await fetch('/api/stats', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ key, pulls: sum.pulls, pities: sum.pities, region: sum.region }),
     })
     if (res.ok) {
-      sent[key] = sig
+      sent[key] = `${sig}@${Date.now()}`
       localStorage.setItem(SENT, JSON.stringify(sent))
     }
   } catch {

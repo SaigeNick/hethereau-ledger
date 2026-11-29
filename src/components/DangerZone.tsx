@@ -89,7 +89,7 @@ export function DangerZone() {
         store.clearPool(action.pool)
         setAction(null)
       } else if (action.kind === 'profile') {
-        await forgetProfileOnline(active)
+        await forgetProfileOnline(active, state.profiles.filter((p) => p.id !== active.id))
         store.deleteProfile(active.id)
         setAction(null)
       } else {
