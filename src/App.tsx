@@ -10,7 +10,7 @@ import { CollectionPage } from './pages/CollectionPage'
 import { GuidePage } from './pages/GuidePage'
 import { ImportPage } from './pages/ImportPage'
 import { PlannerPage } from './pages/PlannerPage'
-import { FaqPage, PrivacyPage, TermsPage } from './pages/InfoPages'
+import { FaqPage, SafetyPage, PrivacyPage, TermsPage } from './pages/InfoPages'
 import { DemoPage, OverviewPage } from './pages/OverviewPage'
 import { ProfilePage } from './pages/ProfilePage'
 import { SharedPage } from './pages/SharedPage'
@@ -40,6 +40,7 @@ export default function App() {
               <Route path="banners" element={<BannersPage />} />
               <Route path="planner" element={<PlannerPage />} />
               <Route path="faq" element={<FaqPage />} />
+              <Route path="safety" element={<SafetyPage />} />
               <Route path="privacy" element={<PrivacyPage />} />
               <Route path="terms" element={<TermsPage />} />
               <Route path="demo" element={<DemoPage />} />

@@ -26,6 +26,7 @@ const MORE: Item[] = [
   { to: '/import', label: 'nav.import', icon: 'import' },
   { to: '/profile', label: 'nav.profile', icon: 'profile' },
   { to: '/guide', label: 'nav.guide', icon: 'guide' },
+  { to: '/safety', label: 'nav.safety', icon: 'shield' },
   { to: '/faq', label: 'nav.faq', icon: 'faq' },
 ]
 
@@ -211,6 +212,7 @@ export function Footer() {
         <p>{t('footer.fan')}</p>
         <p className="footer-links">
           <NavLink to="/guide">{t('nav.guide')}</NavLink>
+          <NavLink to="/safety">{t('nav.safety')}</NavLink>
           <NavLink to="/faq">{t('footer.faq')}</NavLink>
           <NavLink to="/privacy">{t('footer.privacy')}</NavLink>
           <NavLink to="/terms">{t('footer.terms')}</NavLink>

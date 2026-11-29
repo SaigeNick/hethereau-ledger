@@ -10,7 +10,7 @@ import { useStore } from '../lib/store'
  * "{contact}" becomes the contact link from config.ts.
  * Keep these in step with what the code actually does (store.tsx, share API, sync.ps1).
  */
-const UPDATED = '2026-11-27'
+const UPDATED = '2026-11-29'
 
 type Block = string | string[]
 interface Section {
@@ -135,6 +135,7 @@ function LegalNav() {
   const uk = lang === 'uk'
   return (
     <nav className="legal-nav" aria-label={uk ? 'Інформація' : 'Information'}>
+      <NavLink to="/safety">{uk ? 'Чи це безпечно?' : 'Is it safe?'}</NavLink>
       <NavLink to="/faq">{uk ? 'Питання та відповіді' : 'FAQ'}</NavLink>
       <NavLink to="/privacy">{uk ? 'Конфіденційність' : 'Privacy'}</NavLink>
       <NavLink to="/terms">{uk ? 'Умови використання' : 'Terms of use'}</NavLink>
@@ -553,8 +554,8 @@ const PRIVACY: Record<Lang, Doc> = {
         id: 'stats',
         title: 'Загальна статистика',
         body: [
-          'Щоб показати, наскільки ви удачливі порівняно з іншими гравцями, сайт надсилає на сервер лише числа з лімітованих банерів: загальну кількість кидків, номер кидка, на якому випав кожен S-персонаж, і регіон сервера (Європа, Америка, Азія чи Пд.-Сх. Азія), якщо ви його вибрали. Разом з ними зберігається ідентифікатор — хеш внутрішнього номера вашої першої крутки, щоб повторне надсилання замінювало старі числа, а не дублювало їх. Імені, UID гри та IP-адреси там немає.',
-          'Ці числа зберігаються в Cloudflare і видаляються через 180 днів без оновлень. Показуються лише в зведеному вигляді (кількість гравців, середні значення). Підстава: наш законний інтерес у тому, щоб показувати гравцям загальну статистику.',
+          'Щоб показати, наскільки ви удачливі порівняно з іншими гравцями, сайт надсилає на сервер лише числа з лімітованих банерів: загальну кількість кидків, номер кидка, на якому випав кожен S-персонаж, які лімітовані S-персонажі у вас є і з яким рівнем Пробудження, а також регіон сервера (Європа, Америка, Азія чи Пд.-Сх. Азія), якщо ви його вибрали. Числа повторно надсилаються раз на кілька днів, щоб вони не загубилися. Разом з ними зберігається ідентифікатор — хеш внутрішнього номера вашої першої крутки, щоб повторне надсилання замінювало старі числа, а не дублювало їх. Імені, UID гри та IP-адреси там немає.',
+          'Ці числа зберігаються в Cloudflare і видаляються через 180 днів без оновлень. Показуються лише в зведеному вигляді (кількість гравців, середні значення, частка власників персонажів). Підстава: наш законний інтерес у тому, щоб показувати гравцям загальну статистику.',
           'Ви можете заперечити будь-коли: натисніть «Відмовитися від загальної статистики» внизу цієї сторінки. Тоді вже надіслані числа видаляться, а нові не надсилатимуться.',
         ],
       },
@@ -658,8 +659,8 @@ const PRIVACY: Record<Lang, Doc> = {
         id: 'stats',
         title: 'Community stats',
         body: [
-          'To show how lucky you are compared with other players, the site sends only numbers from the limited banners to the server: your total rolls, the roll each S-Class character came on and your server region (Europe, America, Asia or Southeast Asia) if you set it. They are stored with an identifier, a hash of your first pull’s internal number, so re-sending replaces your old numbers instead of duplicating them. No name, game UID or IP address is included.',
-          'These numbers are kept in Cloudflare and deleted after 180 days without updates. They are only shown in aggregate (player count, averages). Legal basis: our legitimate interest in showing players community statistics.',
+          'To show how lucky you are compared with other players, the site sends only numbers from the limited banners to the server: your total rolls, the roll each S-Class character came on, which limited S-Class characters you own and at what Awakening level, and your server region (Europe, America, Asia or Southeast Asia) if you set it. The numbers are re-sent every few days so they don’t get lost. They are stored with an identifier, a hash of your first pull’s internal number, so re-sending replaces your old numbers instead of duplicating them. No name, game UID or IP address is included.',
+          'These numbers are kept in Cloudflare and deleted after 180 days without updates. They are only shown in aggregate (player count, averages, share of owners per character). Legal basis: our legitimate interest in showing players community statistics.',
           'You can object at any time: press “Opt out of community stats” at the bottom of this page. Numbers already sent are then deleted and no new ones are sent.',
         ],
       },
@@ -838,3 +839,140 @@ const TERMS: Record<Lang, Doc> = {
 
 export const PrivacyPage = () => <DocPage doc={PRIVACY} extra={<StatsOptOut />} />
 export const TermsPage = () => <DocPage doc={TERMS} />
+
+/* ---------------- Safety ---------------- */
+
+const SAFETY: Record<Lang, Doc> = {
+  uk: {
+    title: 'Чи це безпечно?',
+    lead: 'Коротко: так. Сайт ніколи не просить пароль від гри, нічого не встановлює і не читає ваші файли. Команда імпорту лише слухає мережевий трафік гри, поки відкрите її вікно, а результат ви самі вставляєте на сайт. Нижче все по пунктах, щоб ви могли перевірити самі.',
+    sections: [
+      {
+        id: 'command',
+        title: 'Що робить команда імпорту',
+        body: [
+          [
+            'Завантажує скрипт [sync.ps1](https://github.com/SaigeNick/hethereau-ledger/blob/main/public/sync.ps1) з цього сайту і запускає його в PowerShell. Це звичайний текстовий файл, його можна прочитати до запуску.',
+            'Просить права адміністратора, бо Windows дозволяє читати мережеві пакети лише адміністраторам. Без них скрипт просто зупиняється.',
+            'Знаходить процес гри і читає лише її пакети. Скрипт нічого не надсилає грі й не змінює її, а лише бачить те, що й так приходить на ваш комп’ютер.',
+            'Результат копіює в буфер обміну. Нікуди сам його не відправляє: на сайт його вставляєте ви.',
+            'Нічого не встановлює. Коли вікно закривається, від скрипта нічого не лишається.',
+          ],
+          'У посиланні команди є час вашої останньої збереженої крутки на кожному банері. Так скрипт знає, де зупинитися. Сервер ці числа ніде не зберігає.',
+        ],
+      },
+      {
+        id: 'firewall',
+        title: 'Правило фаєрвола для досягнень',
+        body: [
+          'Досягнення приходять від гри під час входу в акаунт, і Windows не показує їх без дозволу фаєрвола. Тому скрипт питає: «Also collect your achievements? [Y/N]». Лише якщо ви натиснете Y, він додає тимчасове правило з назвою «Hethereau Ledger sync (temporary)» тільки для PowerShell і прибирає його, щойно закінчить. Якщо вікно закрили раніше, правило прибереться під час наступного запуску. Натиснете N — фаєрвол ніхто не чіпає, просто без досягнень.',
+        ],
+      },
+      {
+        id: 'antivirus',
+        title: 'Чому антивірус або браузер сваряться',
+        body: [
+          'Команди виду «irm … | iex» часто використовують шахраї, тому браузери, розширення й антивіруси блокують або попереджають про будь-які такі команди, не дивлячись на вміст. Це не означає, що в нашій команді щось не так. Якщо сумніваєтесь, відкрийте [скрипт](https://github.com/SaigeNick/hethereau-ledger/blob/main/public/sync.ps1) і прочитайте його, або попросіть когось знайомого з PowerShell глянути.',
+        ],
+      },
+      {
+        id: 'data',
+        title: 'Куди йдуть ваші дані',
+        body: [
+          'Історія круток живе у вашому браузері. На сервер потрапляє лише таке:',
+          [
+            'анонімні числа для [загальної статистики](#/privacy): кількість круток, гарант кожного S-персонажа, які лімітовані персонажі у вас є і з яким Пробудженням, регіон. Без імені, UID і IP-адреси. Від цього можна відмовитися;',
+            'профіль, яким ви самі вирішили поділитися через посилання;',
+            'копія в Google Drive, якщо ви її увімкнули. Вона лежить у вашому власному Диску, наш сервер її не бачить.',
+          ],
+          'Усе детально описано в [політиці конфіденційності](#/privacy).',
+        ],
+      },
+      {
+        id: 'fakes',
+        title: 'Як не натрапити на підробку',
+        body: [
+          [
+            'Копіюйте команду лише зі сторінки [Імпорт](#/import) цього сайту. Справжня команда завжди починається з «irm https://hethereau-ledger.pages.dev/».',
+            'Ми ніколи не просимо логін чи пароль від гри, Google або чого-небудь іще і не просимо завантажувати .exe-файли.',
+            'Якщо хтось у чаті надсилає «оновлену команду» з іншою адресою, не запускайте її.',
+          ],
+        ],
+      },
+      {
+        id: 'open',
+        title: 'Відкритий код',
+        body: [
+          'Увесь код сайту і скрипта відкритий на [GitHub](https://github.com/SaigeNick/hethereau-ledger). Будь-хто може перевірити, що він робить, і повідомити про проблему: {contact}.',
+        ],
+      },
+    ],
+  },
+  en: {
+    title: 'Is it safe?',
+    lead: 'In short: yes. The site never asks for your game password, installs nothing and does not read your files. The import command only listens to the game’s network traffic while its window is open, and you paste the result into the site yourself. Here is everything point by point, so you can check it yourself.',
+    sections: [
+      {
+        id: 'command',
+        title: 'What the import command does',
+        body: [
+          [
+            'It downloads [sync.ps1](https://github.com/SaigeNick/hethereau-ledger/blob/main/public/sync.ps1) from this site and runs it in PowerShell. It is a plain text file you can read before running it.',
+            'It needs administrator rights, because Windows only lets administrators read network packets. Without them the script simply stops.',
+            'It finds the game process and reads only its packets. It sends nothing to the game and changes nothing in it; it only sees what already arrives on your computer.',
+            'It copies the result to your clipboard and sends it nowhere: you paste it into the site yourself.',
+            'It installs nothing. Once the window closes, nothing of it is left behind.',
+          ],
+          'The command link carries the time of your newest saved pull on each banner, so the script knows where to stop. The server does not store these numbers.',
+        ],
+      },
+      {
+        id: 'firewall',
+        title: 'The firewall rule for achievements',
+        body: [
+          'Achievements arrive from the game when you log in, and Windows hides them without a firewall permission. So the script asks “Also collect your achievements? [Y/N]”. Only if you press Y does it add a temporary rule named “Hethereau Ledger sync (temporary)”, for PowerShell only, and it removes the rule as soon as it finishes. If the window was closed early, the next run removes it. Press N and the firewall is left alone; you just get no achievements.',
+        ],
+      },
+      {
+        id: 'antivirus',
+        title: 'Why your antivirus or browser complains',
+        body: [
+          'Commands like “irm … | iex” are a favourite of scammers, so browsers, extensions and antiviruses block or warn about every such command without looking at what it does. That does not mean something is wrong with ours. If in doubt, open the [script](https://github.com/SaigeNick/hethereau-ledger/blob/main/public/sync.ps1) and read it, or ask someone who knows PowerShell to have a look.',
+        ],
+      },
+      {
+        id: 'data',
+        title: 'Where your data goes',
+        body: [
+          'Your pull history lives in your browser. Only this reaches the server:',
+          [
+            'anonymous numbers for [community stats](#/privacy): pull count, the pity of each S, which limited characters you own and at what Awakening, and your region. No name, UID or IP address. You can opt out;',
+            'a profile you chose to share with a link;',
+            'a Google Drive copy, if you turned it on. It sits in your own Drive and our server never sees it.',
+          ],
+          'The [privacy policy](#/privacy) has every detail.',
+        ],
+      },
+      {
+        id: 'fakes',
+        title: 'How to avoid fakes',
+        body: [
+          [
+            'Copy the command only from the [Import](#/import) page of this site. The real command always starts with “irm https://hethereau-ledger.pages.dev/”.',
+            'We never ask for a login or password for the game, Google or anything else, and never ask you to download .exe files.',
+            'If someone in a chat sends an “updated command” with a different address, do not run it.',
+          ],
+        ],
+      },
+      {
+        id: 'open',
+        title: 'Open source',
+        body: [
+          'All the code of the site and the script is open on [GitHub](https://github.com/SaigeNick/hethereau-ledger). Anyone can check what it does and report a problem: {contact}.',
+        ],
+      },
+    ],
+  },
+}
+
+export const SafetyPage = () => <DocPage doc={SAFETY} />

@@ -3256,3 +3256,136 @@ h2.spaced {
 .sheet-list a.sheet-kofi {
   color: var(--sodium);
 }
+
+/* Import: pulls that look like another account */
+.mismatch {
+  margin-top: 16px;
+  padding: 16px 18px;
+  border: 1px solid rgba(255, 181, 71, 0.45);
+  border-radius: 12px;
+  background: rgba(255, 181, 71, 0.08);
+}
+.mismatch p {
+  margin: 0 0 14px;
+  line-height: 1.5;
+}
+.mismatch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+@media (max-width: 600px) {
+  .mismatch-actions .btn {
+    flex: 1 1 100%;
+  }
+}
+
+/* Daily and weekly reset countdowns */
+.reset-clock {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 22px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.reset-clock strong {
+  color: var(--teal);
+  font-weight: 600;
+  margin-left: 4px;
+}
+.reset-clock .muted {
+  flex: 1 1 auto;
+  text-align: right;
+}
+@media (max-width: 600px) {
+  .reset-clock .muted {
+    flex-basis: 100%;
+    text-align: left;
+  }
+}
+
+/* Collection: characters among players */
+.owners-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin-bottom: 18px;
+}
+.owners-top p {
+  margin: 0;
+  flex: 1 1 320px;
+  max-width: 62ch;
+}
+.owners-few {
+  padding: 18px 20px;
+  border: 1px dashed var(--line);
+  border-radius: 14px;
+  color: var(--muted);
+}
+.owners-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 10px 18px;
+}
+.owners-list li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--night-2);
+}
+.owners-list li.is-mine {
+  border-color: rgba(79, 227, 210, 0.45);
+}
+.owners-body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+.owners-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.owners-line.small {
+  flex-wrap: wrap;
+  gap: 2px 14px;
+}
+.owners-line.small span {
+  white-space: nowrap;
+}
+.owners-line strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.owners-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--night-3);
+  overflow: hidden;
+}
+.owners-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--teal);
+}
+.owners-foot {
+  margin-top: 16px;
+}
+@media (max-width: 600px) {
+  .owners-list {
+    grid-template-columns: 1fr;
+  }
+}

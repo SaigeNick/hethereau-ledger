@@ -1,4 +1,6 @@
+import { FEATURED } from './bannerInfo'
 import { resolveAll } from './dictionary'
+import { characterCopies } from './profileInfo'
 import { computeStats } from './stats'
 import { normalizeRegion } from './regions'
 import type { Profile } from './types'
@@ -18,6 +20,10 @@ export interface Totals {
   sCount: number
   hist: number[]
   avgs: number[]
+  /** Players who sent what they own; missing on old cached aggregates. */
+  ownPlayers?: number
+  /** own[characterId][awakening] = how many players have that character at that level. */
+  own?: Record<string, number[]>
 }
 export interface Aggregate extends Totals {
   /** Per server region (EU, AM, AS, SEA); missing on old cached aggregates. */
@@ -84,6 +90,18 @@ export async function withdraw(profiles: Profile[], keep: Profile[] = []) {
   }
 }
 
+/**
+ * Limited S characters this profile owns, with their Awakening level (copies − 1, up to 6).
+ * Limited means featured on a limited banner: the known list plus any S pulled there (no 50/50).
+ */
+export function limitedOwned(profile: Profile): Record<string, number> {
+  const limited = new Set(Object.values(FEATURED))
+  for (const r of resolveAll(profile.records.Lottery_LimitedCharacter)) if (r.rank === 'S' && r.rewardType === 'character') limited.add(r.rewardId)
+  const out: Record<string, number> = {}
+  for (const c of characterCopies(profile)) if (limited.has(c.id) && c.total > 0) out[c.id] = Math.min(6, c.total - 1)
+  return out
+}
+
 /** What would be sent for this profile, or null when there is nothing worth sending. */
 export function summarize(profile: Profile) {
   if (profile.name === 'Demo' || profile.gameUid === 'demo') return null
@@ -92,7 +110,7 @@ export function summarize(profile: Profile) {
   const s = computeStats('Lottery_LimitedCharacter', resolveAll(recs))
   if (s.totalPulls < MIN_PULLS) return null
   const first = [...recs].sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0))[0]
-  return { seed: first.uid, pulls: s.totalPulls, pities: s.sDrops.map((d) => d.pity).slice(-200), region: normalizeRegion(profile.region) }
+  return { seed: first.uid, pulls: s.totalPulls, pities: s.sDrops.map((d) => d.pity).slice(-200), region: normalizeRegion(profile.region), own: limitedOwned(profile) }
 }
 
 /**
@@ -109,14 +127,18 @@ export async function contribute(profile: Profile) {
     const sum = summarize(profile)
     if (!sum) return
     const key = await keyOf(sum.seed)
-    const sig = `${key}:${sum.pulls}:${sum.pities.join(',')}:${sum.region ?? ''}`
+    const ownSig = Object.entries(sum.own)
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([id, lv]) => `${id}.${lv}`)
+      .join(',')
+    const sig = `${key}:${sum.pulls}:${sum.pities.join(',')}:${sum.region ?? ''}:${ownSig}`
     const sent: Record<string, string> = JSON.parse(localStorage.getItem(SENT) ?? '{}')
     const [lastSig, lastAt] = (sent[key] ?? '').split('@')
     if (lastSig === sig && Date.now() - Number(lastAt || 0) < REFRESH_MS) return
     const res = await fetch('/api/stats', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ key, pulls: sum.pulls, pities: sum.pities, region: sum.region }),
+      body: JSON.stringify({ key, pulls: sum.pulls, pities: sum.pities, region: sum.region, own: sum.own }),
     })
     if (res.ok) {
       sent[key] = `${sig}@${Date.now()}`

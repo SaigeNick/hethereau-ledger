@@ -3,6 +3,9 @@ import { FEATURED } from '../lib/bannerInfo'
 import { phases, splitLeft, switchTime, titleOf } from '../lib/bannerTimer'
 import { lookup } from '../lib/dictionary'
 import { useI18n } from '../lib/i18n'
+import { normalizeRegion, REGION_NAMES } from '../lib/regions'
+import { guessRegion, nextDaily, nextWeekly } from '../lib/resets'
+import { useStore } from '../lib/store'
 import type { BannerRun } from '../data/schedule'
 import { Portrait } from './Portrait'
 
@@ -23,6 +26,10 @@ const TEXT = {
     google: 'Google Календар',
     apple: 'Apple Календар чи Outlook',
     file: 'Завантажити файл .ics',
+    daily: 'Щоденне скидання',
+    weekly: 'Тижневе',
+    server: (r: string) => `сервер ${r}, 05:00 за серверним часом`,
+    guessed: (r: string) => `сервер ${r} (за вашим часовим поясом; змініть у профілі)`,
     calNote: 'Це підписка: нові банери з’являтимуться в календарі самі — старт і останній день кожного.',
   },
   en: {
@@ -41,6 +48,10 @@ const TEXT = {
     google: 'Google Calendar',
     apple: 'Apple Calendar or Outlook',
     file: 'Download the .ics file',
+    daily: 'Daily reset',
+    weekly: 'Weekly',
+    server: (r: string) => `${r} server, 05:00 server time`,
+    guessed: (r: string) => `${r} server (from your time zone; change it in your profile)`,
     calNote: 'It’s a subscription: new banners show up in your calendar on their own, with each start and last day.',
   },
 }
@@ -152,10 +163,39 @@ export function BannerTimer() {
           </div>
         </div>
       )}
+      <ResetClock />
       <div className="timer-foot">
         <CalendarButton />
         <p className="muted small">{x.note}</p>
       </div>
     </section>
+  )
+}
+
+/** Daily and weekly reset countdowns for the active profile's server. */
+export function ResetClock() {
+  const { lang } = useI18n()
+  const x = TEXT[lang]
+  const { active } = useStore()
+  const now = useNow()
+  const set = normalizeRegion(active.region)
+  const region = set ?? guessRegion()
+  const fmt = (ms: number) => {
+    const { days, hours, minutes } = splitLeft(ms)
+    return days ? `${x.days(days)} ${x.hours(hours)}` : `${x.hours(hours)} ${x.minutes(minutes)}`
+  }
+  const daily = fmt(nextDaily(region, now) - now)
+  const weekly = fmt(nextWeekly(region, now) - now)
+  const where = (set ? x.server : x.guessed)(REGION_NAMES[lang][region])
+  return (
+    <div className="reset-clock">
+      <span>
+        {x.daily} <strong>{daily}</strong>
+      </span>
+      <span>
+        {x.weekly} <strong>{weekly}</strong>
+      </span>
+      <span className="muted small">{where}</span>
+    </div>
   )
 }

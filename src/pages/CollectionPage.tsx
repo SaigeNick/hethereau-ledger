@@ -1,3 +1,4 @@
+import { OwnersStats } from '../components/OwnersStats'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Portrait } from '../components/Portrait'
 import collection from '../data/collection.json'
@@ -31,6 +32,7 @@ const TEXT = {
     lead: 'Персонажі з рівнем пробудження та скіни з лімітованих банерів. Усе рахується з історії круток і порогів 50/120/200. Те, чого історія не бачить (картки вибору, подарунки), можна виправити вручну: натисніть на персонажа чи скін.',
     chars: 'Персонажі',
     skins: 'Скіни',
+    players: 'Гравці',
     none: 'Немає',
     awaken: (l: number) => `Пробудження ${l}`,
     extra: (n: number) => `+${n} Mind Shard`,
@@ -53,6 +55,7 @@ const TEXT = {
     lead: 'Characters with their Awakening level, plus the skins from limited banners. Everything is counted from your pull history and the 50/120/200 milestones. Fix what history can’t see (selector cards, gifts) by hand: tap a character or a skin.',
     chars: 'Characters',
     skins: 'Skins',
+    players: 'Players',
     none: 'Not owned',
     awaken: (l: number) => `Awakening Lvl ${l}`,
     extra: (n: number) => `+${n} Mind Shard${n === 1 ? '' : 's'}`,
@@ -92,7 +95,7 @@ export function CollectionPage() {
   const { active, setCharacterManual, setSkin } = useStore()
   const [editing, setEditing] = useState<string | null>(null)
   const dialog = useRef<HTMLDialogElement>(null)
-  const [tab, setTab] = useState<'chars' | 'skins'>('chars')
+  const [tab, setTab] = useState<'chars' | 'skins' | 'players'>('chars')
   const [filter, setFilter] = useState<'all' | 'have' | 'missing'>('all')
 
   const all = useMemo(() => POOL_IDS.flatMap((p) => resolveAll(active.records[p])), [active.records])
@@ -148,15 +151,22 @@ export function CollectionPage() {
           <button type="button" role="tab" aria-selected={tab === 'skins'} className={tab === 'skins' ? 'is-on' : ''} onClick={() => setTab('skins')}>
             {x.skins} <span className="muted">{skinOwned}/{skinTotal}</span>
           </button>
+          <button type="button" role="tab" aria-selected={tab === 'players'} className={tab === 'players' ? 'is-on' : ''} onClick={() => setTab('players')}>
+            {x.players}
+          </button>
         </div>
-        <div className="seg" role="radiogroup">
-          {(['all', 'have', 'missing'] as const).map((f) => (
-            <button key={f} type="button" role="radio" aria-checked={filter === f} className={filter === f ? 'is-on' : ''} onClick={() => setFilter(f)}>
-              {f === 'all' ? x.filterAll : f === 'have' ? x.filterHave : x.filterMissing}
-            </button>
-          ))}
-        </div>
+        {tab !== 'players' && (
+          <div className="seg" role="radiogroup">
+            {(['all', 'have', 'missing'] as const).map((f) => (
+              <button key={f} type="button" role="radio" aria-checked={filter === f} className={filter === f ? 'is-on' : ''} onClick={() => setFilter(f)}>
+                {f === 'all' ? x.filterAll : f === 'have' ? x.filterHave : x.filterMissing}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
+
+      {tab === 'players' && <OwnersStats profile={active} />}
 
       {tab === 'chars' && (
         <ul className="char-grid">

@@ -148,3 +148,35 @@ export function mergeRecords(existing: PullRecord[], incoming: PullRecord[]) {
 export function sortChrono(records: PullRecord[]): PullRecord[] {
   return [...records].sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : b.ord - a.ord))
 }
+
+export type AccountMatch = 'same' | 'different' | 'unknown'
+
+/**
+ * Whether incoming pulls come from the account a profile already holds.
+ * The same account repeats the pulls a profile already has over the same stretch
+ * of time, while another account (almost) never shares a pull time. Too little
+ * overlap to tell is "unknown".
+ */
+export function accountMatch(existing: Partial<PoolRecords>, incoming: Partial<PoolRecords>): AccountMatch {
+  let shared = 0
+  let inRange = 0
+  for (const pool of POOL_IDS) {
+    const next = (incoming[pool] ?? []).filter((r) => !r.manual).map(fixTime)
+    const have = (existing[pool] ?? []).filter((r) => !r.manual).map(fixTime)
+    if (!next.length || !have.length) continue
+    const times = new Set(next.map((r) => r.time))
+    let lo = next[0].time
+    let hi = next[0].time
+    for (const r of next) {
+      if (r.time < lo) lo = r.time
+      if (r.time > hi) hi = r.time
+    }
+    for (const r of have) {
+      if (times.has(r.time)) shared++
+      else if (r.time >= lo && r.time <= hi) inRange++
+    }
+  }
+  if (shared + inRange < 3) return 'unknown'
+  // Two people pulling in the same second can share a time now and then, so go by the majority.
+  return shared > inRange ? 'same' : 'different'
+}

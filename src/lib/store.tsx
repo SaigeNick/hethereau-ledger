@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { mergeRecords, normalizePools, type ParsedExport } from './importer'
+import { accountMatch, mergeRecords, normalizePools, type ParsedExport } from './importer'
 import { emptyRecords, POOL_IDS, type PoolId, type Profile, type PullRecord, type SharedSnapshot, type StoreState } from './types'
 
 const KEY = 'hethereau-ledger.v1'
@@ -112,9 +112,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         let target = activeOf(s)
         let created = false
         if (parsed.gameUid) {
-          const owner = profiles.find((p) => p.gameUid === parsed.gameUid)
+          const incoming = { [parsed.pool]: parsed.records }
+          const owner =
+            profiles.find((p) => p.gameUid === parsed.gameUid) ??
+            // A profile filled by the command has no UID yet: find it by its pulls.
+            (accountMatch(target.records, incoming) === 'different'
+              ? profiles.find((p) => !p.gameUid && accountMatch(p.records, incoming) === 'same')
+              : undefined)
           if (owner) target = owner
-          else if (target.gameUid) {
+          else if (target.gameUid || accountMatch(target.records, incoming) === 'different') {
             // A different game account: give it its own profile.
             target = { ...newProfile(''), gameUid: parsed.gameUid }
             profiles = [...profiles, target]

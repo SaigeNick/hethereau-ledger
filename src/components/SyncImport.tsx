@@ -4,7 +4,8 @@ import { decodePackets, looksLikeSync, unpackSync } from '../lib/nteDecoder'
 import { useStore } from '../lib/store'
 import { encodeTargets, newestTargets } from '../lib/syncHint'
 import { achievementsFromFrames, completedSiteIds } from '../lib/achievementsImport'
-import { POOL_IDS } from '../lib/types'
+import { accountMatch } from '../lib/importer'
+import { emptyRecords, POOL_IDS, type PoolId, type Profile, type PullRecord } from '../lib/types'
 
 import { ImportResults, type ResultLine as Line } from './ImportResults'
 
@@ -13,7 +14,12 @@ export function SyncImport() {
   const { t, fmtDate, lang } = useI18n()
   const fmtDateTime = (time: string) =>
     new Date(time.replace(' ', 'T') + 'Z').toLocaleString(lang === 'uk' ? 'uk-UA' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })
-  const { importParsed, active, setAchievements } = useStore()
+  const { importParsed, active, state, setAchievements, switchProfile, addProfile } = useStore()
+  const [pending, setPending] = useState<{
+    frames: Uint8Array[]
+    incoming: Partial<Record<PoolId, PullRecord[]>>
+    other?: Profile
+  } | null>(null)
   const [text, setText] = useState('')
   const [lines, setLines] = useState<Line[]>([])
   const [busy, setBusy] = useState(false)
@@ -39,37 +45,72 @@ export function SyncImport() {
       return
     }
     setBusy(true)
+    setPending(null)
     try {
       const frames = await unpackSync(value)
-      const recordsByPool = decodePackets(frames)
-      const out: Line[] = []
-      for (const pool of POOL_IDS) {
-        const records = recordsByPool[pool]
-        if (!records?.length) continue
-        // If this sync starts after the newest pull already on the site, some
-        // history pages in between were not opened.
-        const before = active.records[pool]
-        const prevNewest = before.reduce((m, r) => (r.time > m ? r.time : m), '')
-        const oldestNew = records.reduce((m, r) => (r.time < m ? r.time : m), records[0].time)
-        const res = importParsed({ pool, records, warnings: [] })
-        out.push({ ok: true, added: res.added, text: t('import.result', { pool: t(`pool.${pool}` as never), added: res.added, dup: res.duplicates }) })
-        if (before.length && prevNewest && oldestNew > prevNewest) {
-          out.push({ ok: false, text: t('sync.gap', { pool: t(`pool.${pool}` as never), date: fmtDate(prevNewest.replace(' ', 'T')) }) })
-        }
+      const incoming = decodePackets(frames)
+      // The command can't tell whose game it saw, so check the pulls against this profile first.
+      if (accountMatch(active.records, incoming) === 'different') {
+        const other = state.profiles.find((p) => p.id !== active.id && accountMatch(p.records, incoming) === 'same')
+        setLines([])
+        setPending({ frames, incoming, other })
+        return
       }
-      // Achievements, when the command saw the login.
-      const found = achievementsFromFrames(frames)
-      if (found.length) {
-        const before = new Set(active.achievements ?? [])
-        const ids = await completedSiteIds(found)
-        const fresh = ids.filter((id) => !before.has(id)).length
-        if (ids.length) setAchievements(ids, true)
-        out.push({ ok: true, added: fresh, text: t('sync.achDone', { added: fresh, total: new Set([...before, ...ids]).size }) })
-      }
-      setLines(out.length ? out : [{ ok: false, text: t('sync.empty') }])
-      if (out.length) setText('')
+      await apply(frames, incoming, active)
     } catch {
       setLines([{ ok: false, text: t('sync.broken') }])
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** Saves the decoded pulls (and achievements) into the active profile; `base` is that profile before the import. */
+  async function apply(frames: Uint8Array[], recordsByPool: Partial<Record<PoolId, PullRecord[]>>, base: Profile) {
+    const out: Line[] = []
+    for (const pool of POOL_IDS) {
+      const records = recordsByPool[pool]
+      if (!records?.length) continue
+      // If this sync starts after the newest pull already on the site, some
+      // history pages in between were not opened.
+      const before = base.records[pool]
+      const prevNewest = before.reduce((m, r) => (r.time > m ? r.time : m), '')
+      const oldestNew = records.reduce((m, r) => (r.time < m ? r.time : m), records[0].time)
+      const res = importParsed({ pool, records, warnings: [] })
+      out.push({ ok: true, added: res.added, text: t('import.result', { pool: t(`pool.${pool}` as never), added: res.added, dup: res.duplicates }) })
+      if (before.length && prevNewest && oldestNew > prevNewest) {
+        out.push({ ok: false, text: t('sync.gap', { pool: t(`pool.${pool}` as never), date: fmtDate(prevNewest.replace(' ', 'T')) }) })
+      }
+    }
+    // Achievements, when the command saw the login.
+    const found = achievementsFromFrames(frames)
+    if (found.length) {
+      const had = new Set(base.achievements ?? [])
+      const ids = await completedSiteIds(found)
+      const fresh = ids.filter((id) => !had.has(id)).length
+      if (ids.length) setAchievements(ids, true)
+      out.push({ ok: true, added: fresh, text: t('sync.achDone', { added: fresh, total: new Set([...had, ...ids]).size }) })
+    }
+    setLines(out.length ? out : [{ ok: false, text: t('sync.empty') }])
+    if (out.length) setText('')
+  }
+
+  /** The person's answer to "these pulls look like another account". */
+  async function resolve(choice: 'other' | 'new' | 'here') {
+    if (!pending) return
+    const { frames, incoming, other } = pending
+    setPending(null)
+    setBusy(true)
+    try {
+      let base: Profile = active
+      if (choice === 'other' && other) {
+        switchProfile(other.id)
+        base = other
+      } else if (choice === 'new') {
+        addProfile('')
+        base = { ...active, id: '', name: '', records: emptyRecords(), achievements: [] }
+      }
+      await apply(frames, incoming, base)
+      if (choice === 'new') setLines((l) => [{ ok: true, text: t('import.newProfile') }, ...l])
     } finally {
       setBusy(false)
     }
@@ -123,7 +164,7 @@ export function SyncImport() {
                 {t('sync.viewCode')}
               </a>
               {' · '}
-              <a href="#/faq">{t('sync.whyLink')}</a>
+              <a href="#/safety">{t('sync.whyLink')}</a>
             </p>
           </div>
           {newest.length > 0 && (
@@ -175,6 +216,28 @@ export function SyncImport() {
           {t('sync.import')}
         </button>
       </div>
+      {pending && (
+        <div className="mismatch" role="alert">
+          <p>
+            {pending.other
+              ? t('sync.mismatchOther', { name: pending.other.name || t('profile.unnamed') })
+              : t('sync.mismatch', { name: active.name || t('profile.unnamed') })}
+          </p>
+          <div className="mismatch-actions">
+            {pending.other && (
+              <button className="btn" disabled={busy} onClick={() => resolve('other')}>
+                {t('sync.toOther', { name: pending.other.name || t('profile.unnamed') })}
+              </button>
+            )}
+            <button className={pending.other ? 'btn btn--ghost' : 'btn'} disabled={busy} onClick={() => resolve('new')}>
+              {t('sync.toNew')}
+            </button>
+            <button className="btn btn--ghost" disabled={busy} onClick={() => resolve('here')}>
+              {t('sync.toHere', { name: active.name || t('profile.unnamed') })}
+            </button>
+          </div>
+        </div>
+      )}
       <ImportResults lines={lines} />
       <p className="note muted">{t('sync.safety')}</p>
     </section>

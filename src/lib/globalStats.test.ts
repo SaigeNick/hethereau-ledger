@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { contribute, withdraw } from './globalStats'
+import { contribute, limitedOwned, withdraw } from './globalStats'
 import { emptyRecords, type Profile, type PullRecord } from './types'
 
 const store = new Map<string, string>()
@@ -69,5 +69,18 @@ describe('community stats', () => {
     expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(0)
     await withdraw([profile('copy', 'same')], [profile('other', 'different')])
     expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1)
+  })
+  it('sends owned limited characters with their Awakening level', async () => {
+    const p = profile('a', 'first')
+    const elyms = (t: string) => ({ ...p.records.Lottery_LimitedCharacter[0], uid: t, time: t, rewardType: 'character', rewardId: '1090', name: '1090', rank: 'S' as const })
+    p.records.Lottery_LimitedCharacter.push(elyms('2026-06-11 10:00:00'), elyms('2026-06-12 10:00:00'))
+    expect(limitedOwned(p)).toEqual({ '1090': 1 })
+    let body: any = null
+    vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') body = JSON.parse(String(init.body))
+      return new Response(null, { status: 204 })
+    })
+    await contribute(p)
+    expect(body.own).toEqual({ '1090': 1 })
   })
 })
