@@ -1,5 +1,7 @@
 # Hethereau Ledger
 
+**Сайт: [hethereau-ledger.pages.dev](https://hethereau-ledger.pages.dev)** · [English below](#english)
+
 Трекер круток для **Neverness to Everness**: гарант (pity) на всіх банерах, ваші S, статистика удачі, посилання на профіль.
 Фан-проєкт, не пов'язаний з Hotta Studio чи Perfect World Games. Назви та зображення з гри належать їхнім власникам.
 
@@ -57,3 +59,10 @@ Copyright (C) 2026 SaigeNick
 
 Код поширюється за ліцензією GNU AGPL-3.0 (див. `LICENSE`). Ігрові назви, дані та зображення
 належать Hotta Studio та Perfect World і під цю ліцензію не підпадають.
+
+## English
+
+**[Hethereau Ledger](https://hethereau-ledger.pages.dev)** is a free pull tracker for **Neverness to Everness** (NTE), similar to paimon.moe:
+pity on every banner, your S drops, luck vs. the official rates, a materials planner for characters and Arcs, and a shareable profile link.
+Import your history with [NTE History Exporter](https://github.com/Golumpa/nte-exporter) or the built-in sync script.
+Everything is stored in your browser. Fan project, not affiliated with Hotta Studio or Perfect World Games.
